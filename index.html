@@ -122,11 +122,12 @@ async function loadAll() {
 }
 
 // ======================= AUDIO & VOICE CLIPS =======================
-let AC = null, lastClipT = 0;
+let AC = null, lastClipT = 0, activeClip = null;
 const VOICE_CLIPS = {
-  start: [[0.05, 1.45], [1.85, 1.55]],
-  hit:   [[4.20, 1.25], [5.85, 1.35], [8.10, 1.40]],
-  ko:    [[10.20, 2.30], [5.85, 1.85]]
+  start: [[0.05, 1.05], [1.85, 1.05]],
+  hit:   [[5.85, 0.95], [8.10, 0.95]],
+  parry: [[4.20, 0.85]],
+  ko:    [[10.20, 1.85]]
 };
 function audioInit() {
   if (!AC) { try { AC = new (window.AudioContext || window.webkitAudioContext)(); } catch (e) { } }
@@ -139,14 +140,17 @@ function audioInit() {
 function playClip(kind, force = false) {
   if (!AC || !fightBuf) return;
   const now = performance.now() / 1000;
-  if (!force && now - lastClipT < 2.2) return;
+  if (!force && now - lastClipT < 1.35) return;
   const list = VOICE_CLIPS[kind]; if (!list) return;
   const [off, dur] = list[Math.floor(Math.random() * list.length)];
   if (off >= fightBuf.duration) return;
+  if (activeClip) { try { activeClip.stop(); } catch (e) { } activeClip = null; }
   lastClipT = now;
   const s = AC.createBufferSource(), g = AC.createGain();
-  s.buffer = fightBuf; g.gain.value = 0.72;
+  s.buffer = fightBuf; g.gain.value = 0.78;
   s.connect(g).connect(AC.destination);
+  s.onended = () => { if (activeClip === s) activeClip = null; };
+  activeClip = s;
   s.start(0, off, Math.min(dur, fightBuf.duration - off));
 }
 function tone(freq, dur, type = 'square', vol = .15, slide = 0) {
@@ -179,9 +183,9 @@ function playVoice() { if (voice) { try { voice.currentTime = 0; voice.play(); }
 
 // ======================= FIGHTER =======================
 const MOVES = {
-  punch:   { dur: .30, a0: .07, a1: .17, range: 175, dmg: 7,  kb: 160, en: 9,  stun: .28 },
-  kick:    { dur: .48, a0: .15, a1: .29, range: 225, dmg: 12, kb: 270, en: 13, stun: .38 },
-  special: { dur: .62, a0: .22, a1: .23, proj: true, dmg: 24, kb: 420, en: 0, stun: .6, cost: 100 }
+  punch:   { dur: .28, a0: .06, a1: .16, range: 195, dmg: 7,  kb: 165, en: 9,  stun: .28 },
+  kick:    { dur: .44, a0: .12, a1: .27, range: 245, dmg: 12, kb: 275, en: 13, stun: .38 },
+  special: { dur: .58, a0: .20, a1: .22, proj: true, dmg: 24, kb: 420, en: 0, stun: .6, cost: 100 }
 };
 class Fighter {
   constructor(key, name, color, x, facing, ai) {
@@ -289,7 +293,14 @@ class Fighter {
     g.save(); g.globalAlpha = .45 * Math.max(.3, 1 - this.y / 500); g.fillStyle = '#000';
     g.beginPath(); g.ellipse(this.x, GROUND + 4, 95 * (1 - this.y / 1200), 18, 0, 0, Math.PI * 2); g.fill(); g.restore();
     g.save();
-    g.translate(this.x, by);
+    let lunge = 0;
+    if (this.attacking) {
+      const M = MOVES[this.state], p = Math.min(1, this.t / M.a1);
+      lunge = Math.sin(p * Math.PI) * (this.state === 'kick' ? 24 : 16);
+    } else if (this.state === 'hurt') {
+      lunge = -14;
+    }
+    g.translate(this.x + this.facing * lunge, by);
     if (this.invuln > 0) g.globalAlpha = .55;
     if (this.key === 'farabe' && game.stage === 5) { g.shadowColor = '#ff2b3d'; g.shadowBlur = 24; }
     if (this.state === 'ko') { const k = Math.min(1, this.t * 3); g.rotate(-this.facing * k * Math.PI / 2 * .92); g.translate(0, k * 10); }
@@ -338,7 +349,7 @@ function landHit(att, def, M) {
   const hx = def.x - dir * 40, hy = GROUND - def.y - FIGHTER_H * (M.proj ? .58 : (att.state === 'kick' ? .55 : .72));
   if (blocked) {
     if (def.hasAbility('parry') && def.blockT < .28 && !M.proj) {
-      SFX.parry(); sparks(hx, hy, '#4dffb8', 24, 520);
+      SFX.parry(); playClip('parry', true); sparks(hx, hy, '#4dffb8', 24, 520);
       addText(def.x, hy - 50, 'PARRY!', '#4dffb8', 38);
       att.state = 'hurt'; att.stun = .65; att.vx = -dir * 260;
       def.en = Math.min(100, def.en + 28);
@@ -405,7 +416,7 @@ function ko(loser, winner) {
 }
 function endRound(winner, text) {
   game.phase = 'roundEnd'; game.phaseT = 0; game.banner = text; game.winner = winner;
-  if (winner) { winner.wins++; game.sub = winner.name + ' WINS'; if (winner.key === 'panda') setTimeout(playVoice, 600); }
+  if (winner) { winner.wins++; game.sub = winner.name + ' WINS'; }
   else game.sub = 'DRAW';
 }
 
