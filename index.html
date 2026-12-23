@@ -153,6 +153,40 @@ function playClip(kind, force = false) {
   activeClip = s;
   s.start(0, off, Math.min(dur, fightBuf.duration - off));
 }
+const TAUNTS = {
+  panda: {
+    start: ['Ruk ja bhai!', 'Chalo shuru!', 'Ab dekh tu!'],
+    hit:   ['Le beta!', 'Dhishoom!', 'Bhaag yahan se!', 'Kaisa laga?'],
+    parry: ['Bekaar!', 'Hold on!'],
+    ko:    ['Khel khatam!', 'Panda wins!']
+  },
+  farabe: {
+    start: ['Aa ja maidan mein!', 'Dekhte hain!'],
+    hit:   ['Ab tu gaya!', 'Hatt!', 'Itna hi dam hai?'],
+    ko:    ['Boss hoon main!', 'Game over!']
+  }
+};
+let lastSpeakT = 0;
+function speakTaunt(who, kind, force = false) {
+  if (!('speechSynthesis' in window) || activeClip) return;
+  const now = performance.now() / 1000;
+  if (!force && now - lastSpeakT < 2.8) return;
+  const pool = TAUNTS[who] && TAUNTS[who][kind];
+  if (!pool || !pool.length) return;
+  try {
+    lastSpeakT = now;
+    const u = new SpeechSynthesisUtterance(pool[Math.floor(Math.random() * pool.length)]);
+    const voices = speechSynthesis.getVoices();
+    const v = voices.find(x => /hi|bn|en-IN/i.test(x.lang));
+    if (v) u.voice = v;
+    u.lang = v ? v.lang : 'hi-IN';
+    u.rate = 1.18;
+    u.pitch = who === 'panda' ? 1.0 : 0.72;
+    u.volume = 0.9;
+    if (force) speechSynthesis.cancel();
+    speechSynthesis.speak(u);
+  } catch (e) { }
+}
 function tone(freq, dur, type = 'square', vol = .15, slide = 0) {
   if (!AC) return; const t = AC.currentTime, o = AC.createOscillator(), g = AC.createGain();
   o.type = type; o.frequency.setValueAtTime(freq, t);
@@ -349,7 +383,7 @@ function landHit(att, def, M) {
   const hx = def.x - dir * 40, hy = GROUND - def.y - FIGHTER_H * (M.proj ? .58 : (att.state === 'kick' ? .55 : .72));
   if (blocked) {
     if (def.hasAbility('parry') && def.blockT < .28 && !M.proj) {
-      SFX.parry(); playClip('parry', true); sparks(hx, hy, '#4dffb8', 24, 520);
+      SFX.parry(); playClip('parry', true); speakTaunt(def.key, 'parry'); sparks(hx, hy, '#4dffb8', 24, 520);
       addText(def.x, hy - 50, 'PARRY!', '#4dffb8', 38);
       att.state = 'hurt'; att.stun = .65; att.vx = -dir * 260;
       def.en = Math.min(100, def.en + 28);
@@ -363,7 +397,7 @@ function landHit(att, def, M) {
     if (!def.grounded || M.proj) def.vy = 450;
     def.state = 'hurt'; def.stun = M.stun;
     (M.dmg >= 11 ? SFX.heavy : SFX.hit)();
-    if (M.dmg >= 12 || M.proj) playClip('hit');
+    if (M.dmg >= 12 || M.proj) { if (Math.random() < .55) playClip('hit'); else speakTaunt(att.key, 'hit'); }
     sparks(hx, hy, att.color, M.proj ? 40 : 18, M.proj ? 700 : 450); sparks(hx, hy, '#fff', 8, 300);
     addText(hx, hy - 40, '-' + Math.round(M.dmg), '#ffe14d');
     shake = M.proj ? 22 : M.dmg >= 11 ? 12 : 6; hitStop = M.proj ? .12 : .06;
@@ -412,7 +446,7 @@ function startRound() {
 function ko(loser, winner) {
   if (game.phase !== 'fight') return;
   loser.state = 'ko'; loser.t = 0; loser.vy = 600; loser.vx = Math.sign(loser.x - winner.x) * 350;
-  endRound(winner, 'K.O.'); SFX.ko(); playClip('ko', true); shake = 30; hitStop = .35;
+  endRound(winner, 'K.O.'); SFX.ko(); playClip('ko', true); speakTaunt(winner.key, 'ko'); shake = 30; hitStop = .35;
 }
 function endRound(winner, text) {
   game.phase = 'roundEnd'; game.phaseT = 0; game.banner = text; game.winner = winner;
@@ -580,7 +614,7 @@ function update(dt) {
   for (const k in game.comboT) game.comboT[k] -= dt;
 
   if (game.phase === 'intro') {
-    if (game.phaseT > 1.1 && game.banner !== 'FIGHT!') { game.banner = 'FIGHT!'; SFX.fight(); playClip('start'); }
+    if (game.phaseT > 1.1 && game.banner !== 'FIGHT!') { game.banner = 'FIGHT!'; SFX.fight(); playClip('start'); speakTaunt('panda', 'start'); }
     if (game.phaseT > 1.9) { game.phase = 'fight'; game.banner = ''; game.sub = ''; }
   }
   if (game.phase === 'fight') {
