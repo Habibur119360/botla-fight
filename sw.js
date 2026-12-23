@@ -1,6 +1,6 @@
 // Offline cache - lets the game work without internet after the first visit
-const CACHE = 'panda-vs-farabe-20261223193309';
-const FILES = ["./","index.html","manifest.webmanifest","icons/icon-192.png","icons/icon-512.png","assets/panda_idle.png","assets/panda_punch.png","assets/panda_kick.png","assets/panda_block.png","assets/panda_hurt.png","assets/panda_special.png","assets/farabe_idle.png","assets/farabe_punch.png","assets/farabe_kick.png","assets/farabe_block.png","assets/farabe_hurt.png","assets/farabe_special.png","assets/arena.jpg","assets/panda_voice.wav"];
+const CACHE = 'panda-vs-farabe-20261223195203';
+const FILES = ["./","index.html","manifest.webmanifest","icons/icon-192.png","icons/icon-512.png","assets/panda_idle.png","assets/panda_punch.png","assets/panda_kick.png","assets/panda_block.png","assets/panda_hurt.png","assets/panda_special.png","assets/farabe_idle.png","assets/farabe_punch.png","assets/farabe_kick.png","assets/farabe_block.png","assets/farabe_hurt.png","assets/farabe_special.png","assets/arena.jpg","assets/panda_voice.wav","assets/fight_voice.m4a"];
 self.addEventListener('install', e => { e.waitUntil(caches.open(CACHE).then(c => c.addAll(FILES))); self.skipWaiting(); });
 self.addEventListener('activate', e => { e.waitUntil(caches.keys().then(ks => Promise.all(ks.filter(k => k !== CACHE).map(k => caches.delete(k))))); self.clients.claim(); });
 self.addEventListener('fetch', e => { e.respondWith(caches.match(e.request, { ignoreSearch: true }).then(r => r || fetch(e.request))); });

@@ -41,7 +41,8 @@ const ASSETS = {
 "farabe_hurt":"assets/farabe_hurt.png",
 "farabe_special":"assets/farabe_special.png",
 "arena":"assets/arena.jpg",
-"voice":"assets/panda_voice.wav"
+"voice":"assets/panda_voice.wav",
+"fightVoice":"assets/fight_voice.m4a"
 };
 </script>
 <script>
@@ -49,13 +50,13 @@ const ASSETS = {
 // ======================= SETUP =======================
 const cv = document.getElementById('c'), ctx = cv.getContext('2d');
 const H = 720, GROUND = 650, LEFT_WALL = 90;
-let W = 1280, RIGHT_WALL = 1190; // W grows on wide phones (20:9) so there are no black bars
-const FIGHTER_H = 390;            // on-screen height of a standing fighter
+let W = 1280, RIGHT_WALL = 1190;
+const FIGHTER_H = 390;
 let scale = 1, offX = 0, offY = 0, dpr = 1;
 function resize() {
   dpr = Math.min(window.devicePixelRatio || 1, 2);
-  const vw = window.visualViewport ? visualViewport.width : innerWidth;
-  const vh = window.visualViewport ? visualViewport.height : innerHeight;
+  const vw = window.visualViewport ? window.visualViewport.width : innerWidth;
+  const vh = window.visualViewport ? window.visualViewport.height : innerHeight;
   cv.width = Math.round(vw * dpr); cv.height = Math.round(vh * dpr);
   W = Math.round(Math.max(1280, Math.min(1720, H * cv.width / cv.height)));
   RIGHT_WALL = W - 90;
@@ -69,13 +70,28 @@ addEventListener('webkitfullscreenchange', () => setTimeout(resize, 60));
 if (window.visualViewport) visualViewport.addEventListener('resize', resize);
 resize();
 
+// ======================= STAGES & ABILITIES =======================
+const STAGES = [
+  { name: 'STAGE 1: NEON STREET',  tint: null,                   fx: 'none',    bossHp: 100, ai: 0, speed: 1.00, unlock: null,
+    unlockDesc: '' },
+  { name: 'STAGE 2: CYBER RAIN',   tint: 'rgba(0,150,255,.22)',  fx: 'rain',    bossHp: 110, ai: 1, speed: 1.08, unlock: 'DASH',
+    unlockDesc: 'NEW ABILITY: DASH! (Press DASH / Shift / Double-Tap)' },
+  { name: 'STAGE 3: BLOOD MOON',   tint: 'rgba(180,10,55,.28)',  fx: 'moon',    bossHp: 120, ai: 1, speed: 1.14, unlock: 'PARRY + 2X JUMP',
+    unlockDesc: 'UNLOCKED: DOUBLE JUMP + PERFECT PARRY (Block on impact!)' },
+  { name: 'STAGE 4: THUNDER DOCKS',tint: 'rgba(85,20,180,.30)',  fx: 'thunder', bossHp: 135, ai: 2, speed: 1.20, unlock: 'COMBO FURY',
+    unlockDesc: 'UNLOCKED: COMBO FURY! (Faster hits + shockwave kicks)' },
+  { name: 'STAGE 5: INFERNO BOSS', tint: 'rgba(255,55,0,.32)',   fx: 'embers',  bossHp: 160, ai: 2, speed: 1.28, unlock: 'MEGA SPECIAL',
+    unlockDesc: 'FINAL POWER: MEGA SPECIAL! (3-Wave Panda Energy Blast)' }
+];
+const fxDrops = Array.from({ length: 70 }, () => ({ x: Math.random() * 1720, y: Math.random() * 720, v: 400 + Math.random() * 500, s: 2 + Math.random() * 4 }));
+let lightningAlpha = 0;
+
 // ======================= ASSETS =======================
 const POSES = ['idle', 'punch', 'kick', 'block', 'hurt', 'special'];
 const SPR = { panda: {}, farabe: {} };
-let bgImg = null, voice = null;
+let bgImg = null, voice = null, fightBuf = null, fightRaw = null;
 
 function analyse(img) {
-  // find opaque bounding box + torso centre so every pose lines up on the same spot
   const c = document.createElement('canvas'); c.width = img.width; c.height = img.height;
   const g = c.getContext('2d'); g.drawImage(img, 0, 0);
   let d; try { d = g.getImageData(0, 0, c.width, c.height).data; } catch (e) { return { top: 0, bottom: img.height, cx: img.width / 2 }; }
@@ -100,13 +116,38 @@ async function loadAll() {
   }
   bgImg = await loadImg(ASSETS.arena);
   if (ASSETS.voice) { voice = new Audio(ASSETS.voice); voice.preload = 'auto'; }
+  if (ASSETS.fightVoice) {
+    try { fightRaw = await (await fetch(ASSETS.fightVoice)).arrayBuffer(); } catch (e) { }
+  }
 }
 
-// ======================= AUDIO =======================
-let AC = null;
+// ======================= AUDIO & VOICE CLIPS =======================
+let AC = null, lastClipT = 0;
+const VOICE_CLIPS = {
+  start: [[0.05, 1.45], [1.85, 1.55]],
+  hit:   [[4.20, 1.25], [5.85, 1.35], [8.10, 1.40]],
+  ko:    [[10.20, 2.30], [5.85, 1.85]]
+};
 function audioInit() {
   if (!AC) { try { AC = new (window.AudioContext || window.webkitAudioContext)(); } catch (e) { } }
   if (AC && AC.state === 'suspended') AC.resume();
+  if (AC && fightRaw && !fightBuf) {
+    const buf = fightRaw; fightRaw = null;
+    AC.decodeAudioData(buf, b => { fightBuf = b; }, () => { });
+  }
+}
+function playClip(kind, force = false) {
+  if (!AC || !fightBuf) return;
+  const now = performance.now() / 1000;
+  if (!force && now - lastClipT < 2.2) return;
+  const list = VOICE_CLIPS[kind]; if (!list) return;
+  const [off, dur] = list[Math.floor(Math.random() * list.length)];
+  if (off >= fightBuf.duration) return;
+  lastClipT = now;
+  const s = AC.createBufferSource(), g = AC.createGain();
+  s.buffer = fightBuf; g.gain.value = 0.72;
+  s.connect(g).connect(AC.destination);
+  s.start(0, off, Math.min(dur, fightBuf.duration - off));
 }
 function tone(freq, dur, type = 'square', vol = .15, slide = 0) {
   if (!AC) return; const t = AC.currentTime, o = AC.createOscillator(), g = AC.createGain();
@@ -124,9 +165,11 @@ function noise(dur, vol = .3, freq = 1200) {
 }
 const SFX = {
   whoosh: () => noise(.12, .12, 2500),
+  dash: () => { noise(.14, .22, 3400); tone(320, .12, 'triangle', .12, 420); },
   hit: () => { noise(.15, .45, 900); tone(110, .15, 'sine', .4, -60); },
   heavy: () => { noise(.25, .6, 700); tone(80, .3, 'sine', .55, -40); },
   block: () => { tone(900, .06, 'square', .08); noise(.06, .15, 4000); },
+  parry: () => { tone(1200, .14, 'sine', .25, 600); noise(.1, .2, 5000); },
   special: () => { tone(200, .5, 'sawtooth', .12, 900); },
   ko: () => { tone(300, .9, 'sawtooth', .2, -250); noise(.6, .4, 500); },
   beep: () => tone(660, .1, 'square', .1),
@@ -137,33 +180,55 @@ function playVoice() { if (voice) { try { voice.currentTime = 0; voice.play(); }
 // ======================= FIGHTER =======================
 const MOVES = {
   punch:   { dur: .30, a0: .07, a1: .17, range: 175, dmg: 7,  kb: 160, en: 9,  stun: .28 },
-  kick:    { dur: .48, a0: .15, a1: .29, range: 220, dmg: 11, kb: 260, en: 13, stun: .38 },
+  kick:    { dur: .48, a0: .15, a1: .29, range: 225, dmg: 12, kb: 270, en: 13, stun: .38 },
   special: { dur: .62, a0: .22, a1: .23, proj: true, dmg: 24, kb: 420, en: 0, stun: .6, cost: 100 }
 };
 class Fighter {
   constructor(key, name, color, x, facing, ai) {
-    Object.assign(this, { key, name, color, startX: x, startF: facing, ai, wins: 0 });
+    Object.assign(this, { key, name, color, startX: x, startF: facing, ai, wins: 0, maxHp: 100 });
     this.reset();
   }
   reset() {
-    Object.assign(this, { x: this.startX, y: 0, vx: 0, vy: 0, facing: this.startF, hp: 100, shownHp: 100, en: 0,
-      state: 'idle', t: 0, hitDone: false, stun: 0, flash: 0, walkT: 0,
+    Object.assign(this, { x: this.startX, y: 0, vx: 0, vy: 0, facing: this.startF, hp: this.maxHp, shownHp: this.maxHp, en: 0,
+      state: 'idle', t: 0, hitDone: false, stun: 0, flash: 0, walkT: 0, jumps: 0, blockT: 0, dashCd: 0, invuln: 0,
       inp: { left: false, right: false, block: false }, press: {} });
   }
   get grounded() { return this.y <= 0; }
   get attacking() { return MOVES[this.state] !== undefined; }
+  hasAbility(n) {
+    if (this.key === 'panda') {
+      if (n === 'dash') return game.stage >= 2;
+      if (n === 'parry') return game.stage >= 3;
+      if (n === 'fury') return game.stage >= 4;
+      if (n === 'mega') return game.stage >= 5;
+    } else {
+      if (n === 'dash') return game.stage >= 4;
+    }
+    return false;
+  }
   startMove(m) {
     if (m === 'special') { if (this.en < 100) return; this.en = 0; SFX.special(); if (this.key === 'panda') playVoice(); }
     else SFX.whoosh();
     this.state = m; this.t = 0; this.hitDone = false;
   }
+  doDash(dir) {
+    if (this.dashCd > 0) return;
+    this.dashCd = .75; this.invuln = .24;
+    this.vx = (dir || this.facing) * 1150;
+    SFX.dash();
+    sparks(this.x, GROUND - this.y - FIGHTER_H * .5, this.color, 12, 320);
+  }
   update(dt, opp) {
     const P = this.press; this.press = {};
     if (this.flash > 0) this.flash -= dt;
+    if (this.dashCd > 0) this.dashCd -= dt;
+    if (this.invuln > 0) this.invuln -= dt;
     this.shownHp += (this.hp - this.shownHp) * Math.min(1, dt * 2.5);
-    // physics
+    const spdMult = this.key === 'farabe' ? STAGES[game.stage - 1].speed : (this.hasAbility('fury') ? 1.15 : 1.0);
+    const moveDt = dt * (this.attacking && this.hasAbility('fury') ? 1.25 : 1);
+
     this.vy -= 2600 * dt; this.y += this.vy * dt;
-    if (this.y <= 0) { this.y = 0; this.vy = 0; }
+    if (this.y <= 0) { this.y = 0; this.vy = 0; this.jumps = 0; }
     this.x += this.vx * dt; this.vx *= Math.pow(.004, dt);
 
     if (this.state === 'ko') { this.t += dt; return; }
@@ -172,24 +237,37 @@ class Fighter {
     if (this.state === 'hurt') {
       this.stun -= dt; if (this.stun <= 0) this.state = 'idle';
     } else if (this.attacking) {
-      const M = MOVES[this.state]; this.t += dt;
+      const M = MOVES[this.state]; this.t += moveDt;
       if (!this.hitDone && this.t >= M.a0 && this.t <= M.a1) {
         if (M.proj) { this.hitDone = true; spawnProjectile(this); }
         else {
           const dx = (opp.x - this.x) * this.facing, dy = Math.abs(opp.y - this.y);
-          if (dx > 0 && dx < M.range && dy < 170 && opp.state !== 'ko') { this.hitDone = true; landHit(this, opp, M); }
+          if (dx > 0 && dx < M.range && dy < 170 && opp.state !== 'ko' && opp.invuln <= 0) {
+            this.hitDone = true;
+            const bonus = this.hasAbility('fury') ? 1.25 : 1;
+            landHit(this, opp, { ...M, dmg: Math.round(M.dmg * bonus) });
+          }
         }
       }
       if (this.t >= M.dur) this.state = 'idle';
     } else if (game.phase === 'fight') {
-      if (this.inp.block && this.grounded) { this.state = 'block'; }
-      else {
+      if (P.dash && this.hasAbility('dash')) {
+        const d = (this.inp.right ? 1 : 0) - (this.inp.left ? 1 : 0);
+        this.doDash(d || this.facing);
+      }
+      if (this.inp.block && this.grounded) {
+        if (this.state !== 'block') this.blockT = 0;
+        this.blockT += dt;
+        this.state = 'block';
+      } else {
+        this.blockT = 0;
         const dir = (this.inp.right ? 1 : 0) - (this.inp.left ? 1 : 0);
-        const speed = dir * this.facing < 0 ? 260 : 340;
+        const speed = (dir * this.facing < 0 ? 260 : 340) * spdMult;
         this.x += dir * speed * dt;
         this.state = dir ? 'walk' : 'idle';
         if (dir) this.walkT += dt;
-        if (P.jump && this.grounded) { this.vy = 1050; SFX.whoosh(); }
+        const maxJumps = this.hasAbility('parry') ? 2 : 1;
+        if (P.jump && this.jumps < maxJumps) { this.vy = 1050; this.jumps++; SFX.whoosh(); }
         if (P.special && this.en >= 100) this.startMove('special');
         else if (P.kick) this.startMove('kick');
         else if (P.punch) this.startMove('punch');
@@ -208,11 +286,12 @@ class Fighter {
   draw(g) {
     const pose = this.pose(), set = SPR[this.key], S = set[pose] || set.idle, I = set.idle;
     const by = GROUND - this.y;
-    // shadow
     g.save(); g.globalAlpha = .45 * Math.max(.3, 1 - this.y / 500); g.fillStyle = '#000';
     g.beginPath(); g.ellipse(this.x, GROUND + 4, 95 * (1 - this.y / 1200), 18, 0, 0, Math.PI * 2); g.fill(); g.restore();
     g.save();
     g.translate(this.x, by);
+    if (this.invuln > 0) g.globalAlpha = .55;
+    if (this.key === 'farabe' && game.stage === 5) { g.shadowColor = '#ff2b3d'; g.shadowBlur = 24; }
     if (this.state === 'ko') { const k = Math.min(1, this.t * 3); g.rotate(-this.facing * k * Math.PI / 2 * .92); g.translate(0, k * 10); }
     g.scale(this.facing, 1);
     let sy = 1, bob = 0;
@@ -225,12 +304,12 @@ class Fighter {
       if (this.flash > 0) g.filter = 'brightness(2.2) saturate(.3)';
       g.drawImage(S.img, 0, 0);
       g.filter = 'none';
-    } else { // fallback if sprite missing
+    } else {
       g.fillStyle = this.color; g.fillRect(-45, -FIGHTER_H, 90, FIGHTER_H);
       g.fillStyle = '#fff'; g.font = 'bold 30px sans-serif'; g.textAlign = 'center'; g.fillText(this.name[0], 0, -FIGHTER_H / 2);
     }
     g.restore();
-    if (this.state === 'block') { // guard shield
+    if (this.state === 'block') {
       g.save(); g.globalAlpha = .35 + Math.sin(performance.now() / 60) * .1; g.strokeStyle = this.color; g.lineWidth = 6;
       g.beginPath(); g.arc(this.x + this.facing * 40, by - FIGHTER_H * .6, 110, -Math.PI / 2.6, Math.PI / 2.6, false);
       if (this.facing < 0) { g.beginPath(); g.arc(this.x - 40, by - FIGHTER_H * .6, 110, Math.PI - Math.PI / 2.6, Math.PI + Math.PI / 2.6); }
@@ -243,13 +322,28 @@ class Fighter {
 const projectiles = [], particles = [], texts = [];
 let shake = 0, hitStop = 0;
 function spawnProjectile(f) {
-  projectiles.push({ owner: f, x: f.x + f.facing * 110, y: GROUND - f.y - FIGHTER_H * .58, vx: f.facing * 950, color: f.color, life: 2, trail: [] });
+  const mega = f.hasAbility('mega');
+  const offsets = mega ? [-55, 0, 55] : [0];
+  offsets.forEach((oy, idx) => {
+    projectiles.push({
+      owner: f, x: f.x + f.facing * 110, y: GROUND - f.y - FIGHTER_H * .58 + oy,
+      vx: f.facing * (mega ? 1120 : 950), color: f.color, life: 2, trail: [],
+      dmg: idx === 1 || !mega ? MOVES.special.dmg : 14
+    });
+  });
 }
 function landHit(att, def, M) {
   const dir = Math.sign(def.x - att.x) || att.facing;
   const blocked = def.state === 'block' && def.facing === -dir;
   const hx = def.x - dir * 40, hy = GROUND - def.y - FIGHTER_H * (M.proj ? .58 : (att.state === 'kick' ? .55 : .72));
   if (blocked) {
+    if (def.hasAbility('parry') && def.blockT < .28 && !M.proj) {
+      SFX.parry(); sparks(hx, hy, '#4dffb8', 24, 520);
+      addText(def.x, hy - 50, 'PARRY!', '#4dffb8', 38);
+      att.state = 'hurt'; att.stun = .65; att.vx = -dir * 260;
+      def.en = Math.min(100, def.en + 28);
+      return;
+    }
     def.hp = Math.max(0, def.hp - M.dmg * .18); def.vx = dir * M.kb * .5;
     SFX.block(); sparks(hx, hy, '#cfe8ff', 10, 300); addText(hx, hy - 30, 'BLOCK', '#cfe8ff');
     att.en = Math.min(100, att.en + M.en * .4); def.en = Math.min(100, def.en + 6);
@@ -258,12 +352,16 @@ function landHit(att, def, M) {
     if (!def.grounded || M.proj) def.vy = 450;
     def.state = 'hurt'; def.stun = M.stun;
     (M.dmg >= 11 ? SFX.heavy : SFX.hit)();
+    if (M.dmg >= 12 || M.proj) playClip('hit');
     sparks(hx, hy, att.color, M.proj ? 40 : 18, M.proj ? 700 : 450); sparks(hx, hy, '#fff', 8, 300);
     addText(hx, hy - 40, '-' + Math.round(M.dmg), '#ffe14d');
     shake = M.proj ? 22 : M.dmg >= 11 ? 12 : 6; hitStop = M.proj ? .12 : .06;
-    att.en = Math.min(100, att.en + M.en); def.en = Math.min(100, def.en + 5);
+    att.en = Math.min(100, att.en + M.en); def.en = Math.min(100, def.en + (def.key === 'farabe' && game.stage >= 4 ? 10 : 5));
     game.combo[att.key] = (game.comboT[att.key] > 0 ? game.combo[att.key] : 0) + 1; game.comboT[att.key] = 1.1;
-    if (game.combo[att.key] >= 3) addText(att.x, GROUND - FIGHTER_H - 60, game.combo[att.key] + ' HIT COMBO!', att.color, 40);
+    if (game.combo[att.key] >= 3) {
+      addText(att.x, GROUND - FIGHTER_H - 60, game.combo[att.key] + ' HIT COMBO!', att.color, 40);
+      playClip('hit', true);
+    }
   }
   if (def.hp <= 0) ko(def, att);
 }
@@ -276,21 +374,34 @@ function addText(x, y, s, color, size = 34) { texts.push({ x, y, s, color, size,
 // ======================= GAME STATE =======================
 const panda = new Fighter('panda', 'PANDA', '#2fa8ff', 380, 1, false);
 const farabe = new Fighter('farabe', 'FARABE', '#ff2b3d', 900, -1, true);
-const game = { phase: 'loading', round: 1, timer: 60, phaseT: 0, banner: '', sub: '', winner: null, combo: {}, comboT: { panda: 0, farabe: 0 }, aiLevel: 0 };
+const game = { phase: 'loading', stage: 1, round: 1, timer: 60, phaseT: 0, banner: '', sub: '', winner: null, combo: {}, comboT: { panda: 0, farabe: 0 }, aiLevel: 0 };
 
 function startMatch() {
-  panda.wins = farabe.wins = 0; game.round = 1; startRound();
+  game.stage = 1; startStage();
+}
+function startStage() {
+  const st = STAGES[game.stage - 1];
+  panda.wins = farabe.wins = 0;
+  panda.maxHp = 100;
+  farabe.maxHp = st.bossHp;
+  farabe.name = game.stage === 5 ? 'BOSS FARABE' : 'FARABE';
+  game.round = 1;
+  if (window.btnReady) layoutButtons();
+  startRound();
 }
 function startRound() {
   panda.startX = W / 2 - 260; farabe.startX = W / 2 + 260;
   panda.reset(); farabe.reset(); projectiles.length = 0;
-  game.timer = 60; game.phase = 'intro'; game.phaseT = 0; game.banner = 'ROUND ' + game.round; game.sub = ''; SFX.beep();
-  game.aiLevel = Math.min(2, game.round - 1 + (panda.wins > farabe.wins ? 1 : 0));
+  game.timer = 60; game.phase = 'intro'; game.phaseT = 0;
+  game.banner = 'ROUND ' + game.round;
+  game.sub = STAGES[game.stage - 1].name;
+  SFX.beep();
+  game.aiLevel = Math.min(2, STAGES[game.stage - 1].ai + (game.round > 1 ? 1 : 0));
 }
 function ko(loser, winner) {
   if (game.phase !== 'fight') return;
   loser.state = 'ko'; loser.t = 0; loser.vy = 600; loser.vx = Math.sign(loser.x - winner.x) * 350;
-  endRound(winner, 'K.O.'); SFX.ko(); shake = 30; hitStop = .35;
+  endRound(winner, 'K.O.'); SFX.ko(); playClip('ko', true); shake = 30; hitStop = .35;
 }
 function endRound(winner, text) {
   game.phase = 'roundEnd'; game.phaseT = 0; game.banner = text; game.winner = winner;
@@ -303,19 +414,20 @@ const AIS = new Map();
 function updateAI(me, foe, dt) {
   if (!AIS.has(me)) AIS.set(me, { think: 0, holdBlock: 0 });
   const ai = AIS.get(me);
-  const lvl = game.aiLevel; // 0 easy, 1 normal, 2 hard
+  const lvl = game.aiLevel;
   me.inp.block = ai.holdBlock > 0; ai.holdBlock -= dt;
   ai.think -= dt; if (ai.think > 0) return;
-  ai.think = [.32, .22, .14][lvl] + Math.random() * .15;
+  ai.think = [.32, .20, .12][lvl] + Math.random() * .12;
   const dist = Math.abs(foe.x - me.x), r = Math.random();
   me.inp.left = me.inp.right = false;
   const toward = foe.x > me.x ? 'right' : 'left', away = toward === 'right' ? 'left' : 'right';
-  const incoming = projectiles.find(p => p.owner === foe && Math.abs(p.x - me.x) < 450 && Math.sign(me.x - p.x) === Math.sign(p.vx));
-  if (incoming && r < [.35, .6, .85][lvl]) { if (Math.random() < .5) me.press.jump = true; else ai.holdBlock = .5; return; }
-  if (foe.attacking && dist < 260 && r < [.2, .4, .6][lvl]) { ai.holdBlock = .35; return; }
-  if (me.en >= 100 && dist > 220 && r < .6) { me.press.special = true; return; }
-  if (dist > 200) { me.inp[toward] = true; if (r < .05) me.press.jump = true; return; }
-  if (foe.state === 'hurt' && r < .7) { me.press.punch = true; return; }
+  const incoming = projectiles.find(p => p.owner === foe && Math.abs(p.x - me.x) < 480 && Math.sign(me.x - p.x) === Math.sign(p.vx));
+  if (incoming && r < [.35, .65, .88][lvl]) { if (Math.random() < .55) me.press.jump = true; else ai.holdBlock = .5; return; }
+  if (foe.attacking && dist < 260 && r < [.2, .45, .68][lvl]) { ai.holdBlock = .35; return; }
+  if (me.en >= 100 && dist > 200 && r < [.55, .7, .85][lvl]) { me.press.special = true; return; }
+  if (dist > 340 && me.hasAbility('dash') && r < .32) { me.press.dash = true; me.inp[toward] = true; return; }
+  if (dist > 200) { me.inp[toward] = true; if (r < .07) me.press.jump = true; return; }
+  if (foe.state === 'hurt' && r < .75) { me.press.punch = true; return; }
   if (r < .42) me.press.punch = true;
   else if (r < .7) me.press.kick = true;
   else if (r < .8) me.inp[away] = true;
@@ -325,13 +437,24 @@ function updateAI(me, foe, dt) {
 
 // ======================= INPUT =======================
 const keys = {};
+let lastDirKey = '', lastDirT = 0;
 const KEYMAP = { ArrowLeft: 'left', KeyA: 'left', ArrowRight: 'right', KeyD: 'right', ArrowUp: 'jump', KeyW: 'jump', Space: 'jump',
-  KeyJ: 'punch', KeyK: 'kick', KeyL: 'block', KeyS: 'block', ArrowDown: 'block', KeyI: 'special', KeyU: 'special' };
+  KeyJ: 'punch', KeyK: 'kick', KeyL: 'block', KeyS: 'block', ArrowDown: 'block', KeyI: 'special', KeyU: 'special', ShiftLeft: 'dash', ShiftRight: 'dash' };
 addEventListener('keydown', e => {
   audioInit(); const a = KEYMAP[e.code];
-  if (game.phase === 'title' || game.phase === 'matchEnd') { if (e.code === 'Enter' || e.code === 'Space') onTapScreen(); return; }
+  if (game.phase === 'title' || game.phase === 'matchEnd' || game.phase === 'stageClear') {
+    if (e.code === 'Enter' || e.code === 'Space') onTapScreen();
+    return;
+  }
   if (!a) return; e.preventDefault();
-  if (!keys[a]) { if (a === 'jump' || a === 'punch' || a === 'kick' || a === 'special') panda.press[a] = true; }
+  if (!keys[a]) {
+    if (a === 'jump' || a === 'punch' || a === 'kick' || a === 'special' || a === 'dash') panda.press[a] = true;
+    if (a === 'left' || a === 'right') {
+      const now = performance.now();
+      if (lastDirKey === a && now - lastDirT < 240) panda.press.dash = true;
+      lastDirKey = a; lastDirT = now;
+    }
+  }
   keys[a] = true;
 });
 addEventListener('keyup', e => { const a = KEYMAP[e.code]; if (a) keys[a] = false; });
@@ -340,17 +463,19 @@ const BTN = [
   { id: 'left', x: 120, y: 600, r: 62, label: '◀' },
   { id: 'right', x: 280, y: 600, r: 62, label: '▶' },
   { id: 'jump', x: 200, y: 465, r: 54, label: '▲' },
+  { id: 'dash', x: 350, y: 475, r: 48, label: 'DASH', c: '#38e8ff', minStage: 2 },
   { id: 'punch', rx: 280, y: 610, r: 64, label: 'PUNCH', c: '#2fa8ff' },
   { id: 'kick', rx: 120, y: 540, r: 64, label: 'KICK', c: '#ffb02f' },
   { id: 'block', rx: 280, y: 455, r: 54, label: 'BLOCK', c: '#9aa7b8' },
   { id: 'special', rx: 130, y: 380, r: 58, label: 'SPECIAL', c: '#b34dff' }
 ];
+function visibleBtns() { return BTN.filter(b => !b.minStage || game.stage >= b.minStage); }
 function layoutButtons() { for (const b of BTN) if (b.rx) b.x = W - b.rx; }
 layoutButtons(); window.btnReady = true;
 const touchMap = new Map(); let mouseBtn = null;
 let showTouch = matchMedia('(pointer:coarse)').matches || ('ontouchstart' in window && navigator.maxTouchPoints > 0);
 function toLogical(t) { return { x: (t.clientX * dpr - offX) / scale, y: (t.clientY * dpr - offY) / scale }; }
-function btnAt(p) { return BTN.find(b => Math.hypot(p.x - b.x, p.y - b.y) < b.r * 1.25); }
+function btnAt(p) { return visibleBtns().find(b => Math.hypot(p.x - b.x, p.y - b.y) < b.r * 1.25); }
 function touchState() {
   const held = new Set(touchMap.values());
   if (mouseBtn) held.add(mouseBtn);
@@ -358,12 +483,12 @@ function touchState() {
 }
 cv.addEventListener('touchstart', e => {
   e.preventDefault(); audioInit(); showTouch = true;
-  if (game.phase === 'title' || game.phase === 'matchEnd') { onTapScreen(); return; }
+  if (game.phase === 'title' || game.phase === 'matchEnd' || game.phase === 'stageClear') { onTapScreen(); return; }
   for (const t of e.changedTouches) {
     const p = toLogical(t);
     if (Math.abs(p.x - W / 2) < 55 && Math.abs(p.y - 116) < 20) { showTouch = !showTouch; continue; }
     const b = btnAt(p); if (!b) continue; touchMap.set(t.identifier, b.id);
-    if (['jump', 'punch', 'kick', 'special'].includes(b.id)) panda.press[b.id] = true;
+    if (['jump', 'punch', 'kick', 'special', 'dash'].includes(b.id)) panda.press[b.id] = true;
   }
   touchState();
 }, { passive: false });
@@ -384,12 +509,12 @@ cv.addEventListener('touchend', endTouch, { passive: false });
 cv.addEventListener('touchcancel', endTouch, { passive: false });
 cv.addEventListener('mousedown', e => {
   audioInit();
-  if (game.phase === 'title' || game.phase === 'matchEnd') { onTapScreen(); return; }
+  if (game.phase === 'title' || game.phase === 'matchEnd' || game.phase === 'stageClear') { onTapScreen(); return; }
   const p = toLogical(e);
   if (Math.abs(p.x - W / 2) < 55 && Math.abs(p.y - 116) < 20) { showTouch = !showTouch; touchState(); return; }
   if (showTouch) {
     const b = btnAt(p);
-    if (b) { mouseBtn = b.id; if (['jump', 'punch', 'kick', 'special'].includes(b.id)) panda.press[b.id] = true; touchState(); }
+    if (b) { mouseBtn = b.id; if (['jump', 'punch', 'kick', 'special', 'dash'].includes(b.id)) panda.press[b.id] = true; touchState(); }
   }
 });
 addEventListener('mouseup', () => { if (mouseBtn) { mouseBtn = null; touchState(); } });
@@ -411,6 +536,7 @@ function goFullscreen() {
 function onTapScreen() {
   if (game.phase === 'title' && !game.ready) return;
   if (showTouch || matchMedia('(pointer:coarse)').matches) goFullscreen();
+  if (game.phase === 'stageClear') { game.stage++; startStage(); return; }
   startMatch();
 }
 function applyPlayerInput() {
@@ -426,14 +552,25 @@ function frame(now) {
 }
 function update(dt) {
   game.phaseT += dt;
-  if (game.phase === 'title' || game.phase === 'loading') return;
+  const st = STAGES[game.stage - 1];
+  if (st.fx === 'rain' || st.fx === 'thunder') {
+    for (const d of fxDrops) { d.y += d.v * dt; d.x -= d.v * .15 * dt; if (d.y > H) { d.y = -20; d.x = Math.random() * (W + 100); } }
+    if (st.fx === 'thunder') {
+      if (lightningAlpha > 0) lightningAlpha = Math.max(0, lightningAlpha - dt * 3);
+      else if (Math.random() < dt * .35) lightningAlpha = .75;
+    }
+  } else if (st.fx === 'embers') {
+    for (const d of fxDrops) { d.y -= d.v * .22 * dt; d.x += Math.sin(game.phaseT * 3 + d.y * .02) * 35 * dt; if (d.y < -10) { d.y = H + 10; d.x = Math.random() * W; } }
+  }
+
+  if (game.phase === 'title' || game.phase === 'loading' || game.phase === 'stageClear') return;
   if (hitStop > 0) { hitStop -= dt; dt *= .08; }
   shake = Math.max(0, shake - dt * 60);
   for (const k in game.comboT) game.comboT[k] -= dt;
 
   if (game.phase === 'intro') {
-    if (game.phaseT > 1.1 && game.banner !== 'FIGHT!') { game.banner = 'FIGHT!'; SFX.fight(); }
-    if (game.phaseT > 1.9) { game.phase = 'fight'; game.banner = ''; }
+    if (game.phaseT > 1.1 && game.banner !== 'FIGHT!') { game.banner = 'FIGHT!'; SFX.fight(); playClip('start'); }
+    if (game.phaseT > 1.9) { game.phase = 'fight'; game.banner = ''; game.sub = ''; }
   }
   if (game.phase === 'fight') {
     game.timer -= dt;
@@ -441,12 +578,17 @@ function update(dt) {
     if (DEMO) updateAI(panda, farabe, dt); else applyPlayerInput();
     updateAI(farabe, panda, dt);
   }
-  if (game.phase === 'roundEnd' && game.phaseT > 3) {
-    if (panda.wins >= 2 || farabe.wins >= 2) { game.phase = 'matchEnd'; game.phaseT = 0; }
-    else { game.round++; startRound(); }
+  if (game.phase === 'roundEnd' && game.phaseT > 2.8) {
+    if (panda.wins >= 2) {
+      if (game.stage < STAGES.length) { game.phase = 'stageClear'; game.phaseT = 0; }
+      else { game.phase = 'matchEnd'; game.phaseT = 0; }
+    } else if (farabe.wins >= 2) {
+      game.phase = 'matchEnd'; game.phaseT = 0;
+    } else {
+      game.round++; startRound();
+    }
   }
   panda.update(dt, farabe); farabe.update(dt, panda);
-  // push apart
   const d = farabe.x - panda.x, minD = 120;
   if (Math.abs(d) < minD && Math.abs(panda.y - farabe.y) < 200 && panda.state !== 'ko' && farabe.state !== 'ko') {
     const push = (minD - Math.abs(d)) / 2 * (Math.sign(d) || 1); panda.x -= push; farabe.x += push;
@@ -456,8 +598,8 @@ function update(dt) {
     const p = projectiles[i]; p.trail.push({ x: p.x, y: p.y }); if (p.trail.length > 12) p.trail.shift();
     p.x += p.vx * dt; p.life -= dt;
     const target = p.owner === panda ? farabe : panda;
-    if (Math.abs(p.x - target.x) < 70 && target.y < 150 && target.state !== 'ko' && game.phase === 'fight') {
-      landHit(p.owner, target, MOVES.special); projectiles.splice(i, 1); continue;
+    if (Math.abs(p.x - target.x) < 70 && target.y < 150 && target.state !== 'ko' && target.invuln <= 0 && game.phase === 'fight') {
+      landHit(p.owner, target, { ...MOVES.special, dmg: p.dmg || MOVES.special.dmg }); projectiles.splice(i, 1); continue;
     }
     if (p.life <= 0 || p.x < -100 || p.x > W + 100) projectiles.splice(i, 1);
   }
@@ -473,6 +615,24 @@ function drawBG(g) {
   } else {
     const gr = g.createLinearGradient(0, 0, 0, H); gr.addColorStop(0, '#0a1030'); gr.addColorStop(1, '#1a0610'); g.fillStyle = gr; g.fillRect(0, 0, W, H);
   }
+  const st = STAGES[game.stage - 1];
+  if (st.tint) { g.fillStyle = st.tint; g.fillRect(0, 0, W, H); }
+  if (st.fx === 'moon') {
+    g.save(); const gr = g.createRadialGradient(W * .5, 160, 15, W * .5, 160, 210);
+    gr.addColorStop(0, 'rgba(255,90,110,.9)'); gr.addColorStop(.35, 'rgba(200,20,60,.45)'); gr.addColorStop(1, 'rgba(0,0,0,0)');
+    g.fillStyle = gr; g.beginPath(); g.arc(W * .5, 160, 210, 0, Math.PI * 2); g.fill(); g.restore();
+  }
+  if (st.fx === 'rain' || st.fx === 'thunder') {
+    g.save(); g.strokeStyle = 'rgba(180,225,255,.35)'; g.lineWidth = 2; g.beginPath();
+    for (const d of fxDrops) { g.moveTo(d.x, d.y); g.lineTo(d.x - 5, d.y + 22); }
+    g.stroke(); g.restore();
+    if (lightningAlpha > 0) { g.fillStyle = `rgba(210,235,255,${lightningAlpha * .45})`; g.fillRect(0, 0, W, H); }
+  }
+  if (st.fx === 'embers') {
+    g.save(); g.globalCompositeOperation = 'lighter';
+    for (const d of fxDrops) { g.fillStyle = d.s > 4 ? '#ffae33' : '#ff4411'; g.globalAlpha = .65; g.beginPath(); g.arc(d.x, d.y, d.s, 0, Math.PI * 2); g.fill(); }
+    g.restore();
+  }
   const fl = g.createLinearGradient(0, GROUND - 40, 0, H); fl.addColorStop(0, 'rgba(0,0,0,0)'); fl.addColorStop(1, 'rgba(0,0,0,.55)');
   g.fillStyle = fl; g.fillRect(0, GROUND - 40, W, H);
 }
@@ -483,42 +643,44 @@ function txt(g, s, x, y, size, color = '#fff', align = 'center', stroke = '#000'
 function drawBar(g, f, x, w, flip) {
   const y = 30, h = 34;
   g.fillStyle = 'rgba(0,0,0,.6)'; g.fillRect(x - 4, y - 4, w + 8, h + 8);
-  const fill = (v, c) => { const ww = w * v / 100; g.fillStyle = c; g.fillRect(flip ? x + w - ww : x, y, ww, h); };
+  const fill = (v, c) => { const ww = w * Math.max(0, v) / f.maxHp; g.fillStyle = c; g.fillRect(flip ? x + w - ww : x, y, ww, h); };
   fill(f.shownHp, '#fff');
-  const gr = g.createLinearGradient(0, y, 0, y + h); gr.addColorStop(0, f.hp > 30 ? '#ffe45c' : '#ff6a3d'); gr.addColorStop(1, f.hp > 30 ? '#ff9e1a' : '#c80f1e');
+  const ratio = f.hp / f.maxHp;
+  const gr = g.createLinearGradient(0, y, 0, y + h); gr.addColorStop(0, ratio > .3 ? '#ffe45c' : '#ff6a3d'); gr.addColorStop(1, ratio > .3 ? '#ff9e1a' : '#c80f1e');
   fill(f.hp, gr);
   g.strokeStyle = f.color; g.lineWidth = 3; g.strokeRect(x - 4, y - 4, w + 8, h + 8);
   txt(g, f.name, flip ? x + w : x, y + h + 26, 30, '#fff', flip ? 'right' : 'left');
-  // energy
   const ey = y + h + 50, ew = w * .6, ex = flip ? x + w - ew : x;
   g.fillStyle = 'rgba(0,0,0,.6)'; g.fillRect(ex - 2, ey - 2, ew + 4, 14);
   const full = f.en >= 100, ewv = ew * f.en / 100;
   g.fillStyle = full ? `hsl(${(performance.now() / 4) % 360},100%,60%)` : '#b34dff'; g.fillRect(flip ? ex + ew - ewv : ex, ey, ewv, 10);
-  if (full) txt(g, 'SPECIAL READY!', flip ? ex : ex + ew, ey + 28, 18, '#fff', flip ? 'left' : 'right');
-  // round wins
+  if (full) txt(g, f.hasAbility('mega') ? 'MEGA READY!' : 'SPECIAL READY!', flip ? ex : ex + ew, ey + 28, 18, '#fff', flip ? 'left' : 'right');
   for (let i = 0; i < 2; i++) {
-    const cx = flip ? x + w - 160 - i * 30 : x + 160 + i * 30;
+    const cx = flip ? x + w - 210 - i * 30 : x + 160 + i * 30;
     g.beginPath(); g.arc(cx, y + h + 26, 10, 0, Math.PI * 2); g.fillStyle = i < f.wins ? '#ffd23f' : 'rgba(255,255,255,.2)'; g.fill();
     g.strokeStyle = '#000'; g.lineWidth = 2; g.stroke();
   }
 }
 function drawHUD(g) {
-  drawBar(g, panda, 40, 500, false); drawBar(g, farabe, W - 540, 500, true);
+  drawBar(g, panda, 40, 460, false); drawBar(g, farabe, W - 500, 460, true);
   g.fillStyle = 'rgba(0,0,0,.7)'; g.beginPath(); g.roundRect ? g.roundRect(W / 2 - 55, 18, 110, 80, 12) : g.rect(W / 2 - 55, 18, 110, 80); g.fill();
-  txt(g, Math.ceil(game.timer), W / 2, 58, 56, game.timer < 10 ? '#ff4d4d' : '#fff');
+  txt(g, Math.ceil(game.timer), W / 2, 54, 52, game.timer < 10 ? '#ff4d4d' : '#fff');
+  txt(g, 'STG ' + game.stage + '/5', W / 2, 87, 16, '#ffd23f', 'center', '#000', 3);
   g.fillStyle = showTouch ? 'rgba(47,168,255,.35)' : 'rgba(0,0,0,.55)';
   g.beginPath(); g.roundRect ? g.roundRect(W / 2 - 48, 102, 96, 26, 8) : g.rect(W / 2 - 48, 102, 96, 26); g.fill();
   txt(g, showTouch ? 'PAD: ON' : 'PAD: OFF', W / 2, 116, 15, '#fff', 'center', '#000', 3);
 }
 function drawButtons(g) {
-  if (!showTouch || game.phase === 'title' || game.phase === 'matchEnd') return;
-  for (const b of BTN) {
-    if (b.id === 'special' && panda.en < 100) g.globalAlpha = .35; else g.globalAlpha = b.down ? .85 : .55;
+  if (!showTouch || game.phase === 'title' || game.phase === 'matchEnd' || game.phase === 'stageClear') return;
+  for (const b of visibleBtns()) {
+    if (b.id === 'special' && panda.en < 100) g.globalAlpha = .35;
+    else if (b.id === 'dash' && panda.dashCd > 0) g.globalAlpha = .35;
+    else g.globalAlpha = b.down ? .85 : .55;
     g.beginPath(); g.arc(b.x, b.y, b.r, 0, Math.PI * 2);
     g.fillStyle = b.down ? (b.c || '#fff') : 'rgba(20,25,40,.75)'; g.fill();
     g.lineWidth = 4; g.strokeStyle = b.c || '#fff'; g.stroke();
     g.globalAlpha = 1;
-    txt(g, b.label, b.x, b.y + 2, b.label.length > 2 ? 20 : 40, '#fff', 'center', '#000', 4);
+    txt(g, b.label, b.x, b.y + 2, b.label.length > 2 ? 19 : 40, '#fff', 'center', '#000', 4);
   }
 }
 function drawTitle(g) {
@@ -535,9 +697,10 @@ function drawTitle(g) {
   txt(g, 'VS', 0, 20, 80, '#ffd23f', 'center', '#000', 10);
   txt(g, 'FARABE', 10, 110, 110, '#ff2b3d', 'center', '#fff', 10);
   g.restore();
+  txt(g, '5-STAGE ARCADE · UNLOCK NEW ABILITIES', W / 2, 420, 26, '#ffd23f');
   if (!game.ready) txt(g, 'LOADING...', W / 2, 520, 40);
   else if (Math.sin(t * 5) > -.3) txt(g, showTouch ? 'TAP TO START' : 'CLICK / PRESS ENTER TO START', W / 2, 520, 44, '#fff');
-  if (!showTouch) txt(g, 'A/D move · W jump · J punch · K kick · L block · I special', W / 2, 600, 22, '#cfd8ff', 'center', '#000', 4);
+  if (!showTouch) txt(g, 'A/D move · W jump · Shift dash · J punch · K kick · L block · I special', W / 2, 600, 20, '#cfd8ff', 'center', '#000', 4);
 }
 function render() {
   ctx.setTransform(1, 0, 0, 1, 0, 0); ctx.fillStyle = '#000'; ctx.fillRect(0, 0, cv.width, cv.height);
@@ -548,7 +711,6 @@ function render() {
   g.save();
   if (shake > 0) g.translate((Math.random() - .5) * shake, (Math.random() - .5) * shake);
   drawBG(g);
-  // draw the one attacking on top
   const order = [panda, farabe].sort((a, b) => (a.attacking ? 1 : 0) - (b.attacking ? 1 : 0));
   order.forEach(f => f.draw(g));
   for (const p of projectiles) {
@@ -566,18 +728,27 @@ function render() {
   if (game.banner) {
     const s = game.phase === 'intro' ? 1 + Math.max(0, .4 - (game.phaseT % 1.1)) : 1;
     g.save(); g.translate(W / 2, 300); g.scale(s, s);
-    txt(g, game.banner, 0, 0, 120, game.banner === 'FIGHT!' ? '#ffd23f' : '#fff', 'center', '#000', 12);
-    if (game.sub) txt(g, game.sub, 0, 100, 56, game.winner ? game.winner.color : '#fff', 'center', '#000', 8);
+    txt(g, game.banner, 0, 0, 110, game.banner === 'FIGHT!' ? '#ffd23f' : '#fff', 'center', '#000', 12);
+    if (game.sub) txt(g, game.sub, 0, 95, 44, game.winner ? game.winner.color : '#ffd23f', 'center', '#000', 8);
     g.restore();
   }
+  if (game.phase === 'stageClear') {
+    const next = STAGES[game.stage];
+    g.fillStyle = 'rgba(0,0,0,.72)'; g.fillRect(0, 0, W, H);
+    txt(g, 'STAGE ' + game.stage + ' CLEAR!', W / 2, 160, 92, '#2fa8ff', 'center', '#fff', 8);
+    txt(g, next.unlockDesc, W / 2, 290, 34, '#4dffb8', 'center', '#000', 6);
+    txt(g, 'NEXT: ' + next.name, W / 2, 370, 38, '#fff');
+    if (Math.sin(performance.now() / 200) > -.3) txt(g, showTouch ? 'TAP FOR NEXT STAGE →' : 'PRESS ENTER FOR NEXT STAGE →', W / 2, 470, 36, '#ffd23f');
+  }
   if (game.phase === 'matchEnd') {
-    g.fillStyle = 'rgba(0,0,0,.65)'; g.fillRect(0, 0, W, H);
+    g.fillStyle = 'rgba(0,0,0,.70)'; g.fillRect(0, 0, W, H);
+    const champ = panda.wins >= 2 && game.stage === STAGES.length;
     const w = panda.wins > farabe.wins ? panda : farabe;
     const s = SPR[w.key].special || SPR[w.key].idle;
-    if (s) { const k = 480 / (s.bottom - s.top); g.save(); g.translate(W / 2, H - 30); g.scale(k, k); g.translate(-s.cx, -s.bottom); g.drawImage(s.img, 0, 0); g.restore(); }
-    txt(g, w.name + ' WINS!', W / 2, 140, 110, w.color, 'center', '#fff', 10);
-    txt(g, w === panda ? 'YOU WIN! 🏆' : 'YOU LOSE...', W / 2, 240, 50, '#fff');
-    if (Math.sin(performance.now() / 200) > -.3) txt(g, showTouch ? 'TAP TO PLAY AGAIN' : 'PRESS ENTER TO PLAY AGAIN', W / 2, 320, 36, '#ffd23f');
+    if (s) { const k = 450 / (s.bottom - s.top); g.save(); g.translate(W / 2, H - 30); g.scale(k, k); g.translate(-s.cx, -s.bottom); g.drawImage(s.img, 0, 0); g.restore(); }
+    txt(g, champ ? 'PANDA IS CHAMPION!' : w.name + ' WINS!', W / 2, 130, 96, w.color, 'center', '#fff', 10);
+    txt(g, champ ? 'ALL 5 STAGES CLEARED! 🏆' : 'REACHED STAGE ' + game.stage + '/5', W / 2, 230, 46, '#fff');
+    if (Math.sin(performance.now() / 200) > -.3) txt(g, showTouch ? 'TAP TO PLAY AGAIN' : 'PRESS ENTER TO PLAY AGAIN', W / 2, 310, 36, '#ffd23f');
   }
   drawButtons(g);
   ctx.restore();

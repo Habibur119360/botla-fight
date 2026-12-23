@@ -110,6 +110,8 @@ $bg = Find-Raw 'arena'
 if ($bg) { [Keyer]::Jpeg($bg, (Join-Path $outAssets 'arena.jpg'), 1280); $files['arena'] = 'assets/arena.jpg' }
 $wav = Join-Path $raw 'panda_voice.wav'
 if (Test-Path $wav) { Copy-Item $wav (Join-Path $outAssets 'panda_voice.wav') -Force; $files['voice'] = 'assets/panda_voice.wav' }
+$m4a = Join-Path $raw 'fight_voice.m4a'
+if (Test-Path $m4a) { Copy-Item $m4a (Join-Path $outAssets 'fight_voice.m4a') -Force; $files['fightVoice'] = 'assets/fight_voice.m4a' }
 
 # icons
 foreach ($s in 192, 512) { [Keyer]::Icon((Join-Path $outAssets 'panda_idle.png'), (Join-Path $outAssets 'farabe_idle.png'), (Join-Path $outIcons "icon-$s.png"), $s) }
@@ -162,7 +164,7 @@ self.addEventListener('fetch', e => { e.respondWith(caches.match(e.request, { ig
 # ---------- single offline file ----------
 $data = ($files.GetEnumerator() | ForEach-Object {
     $p = Join-Path $root $_.Value
-    $mime = switch ([IO.Path]::GetExtension($p)) { '.png' { 'image/png' } '.jpg' { 'image/jpeg' } '.wav' { 'audio/wav' } }
+    $mime = switch ([IO.Path]::GetExtension($p)) { '.png' { 'image/png' } '.jpg' { 'image/jpeg' } '.wav' { 'audio/wav' } '.m4a' { 'audio/mp4' } }
     '"' + $_.Key + '":"data:' + $mime + ';base64,' + [Convert]::ToBase64String([IO.File]::ReadAllBytes($p)) + '"'
   }) -join ",`n"
 $offline = Join-Path (Split-Path -Parent $root) 'PANDA_vs_FARABE_offline.html'
