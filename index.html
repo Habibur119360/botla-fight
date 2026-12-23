@@ -13,9 +13,9 @@
 <link rel="icon" type="image/png" href="icons/icon-192.png">
 <link rel="apple-touch-icon" href="icons/icon-192.png">
 <style>
-  html,body{margin:0;height:100%;background:#000;overflow:hidden;touch-action:none;
+  html,body{margin:0;width:100%;height:100%;background:#000;overflow:hidden;position:fixed;inset:0;touch-action:none;
     -webkit-user-select:none;user-select:none;-webkit-touch-callout:none;-webkit-tap-highlight-color:transparent}
-  canvas{display:block;width:100vw;height:100vh}
+  canvas{display:block;width:100vw;height:100vh;height:100dvh;position:fixed;inset:0}
   #rotate{position:fixed;inset:0;display:none;align-items:center;justify-content:center;flex-direction:column;
     background:#05070f;color:#fff;font:700 22px system-ui,sans-serif;text-align:center;z-index:9}
   #rotate div{font-size:64px;animation:rot 1.6s infinite ease-in-out}
@@ -54,14 +54,20 @@ const FIGHTER_H = 390;            // on-screen height of a standing fighter
 let scale = 1, offX = 0, offY = 0, dpr = 1;
 function resize() {
   dpr = Math.min(window.devicePixelRatio || 1, 2);
-  cv.width = innerWidth * dpr; cv.height = innerHeight * dpr;
+  const vw = window.visualViewport ? visualViewport.width : innerWidth;
+  const vh = window.visualViewport ? visualViewport.height : innerHeight;
+  cv.width = Math.round(vw * dpr); cv.height = Math.round(vh * dpr);
   W = Math.round(Math.max(1280, Math.min(1720, H * cv.width / cv.height)));
   RIGHT_WALL = W - 90;
   if (window.btnReady) layoutButtons();
   scale = Math.min(cv.width / W, cv.height / H);
   offX = (cv.width - W * scale) / 2; offY = (cv.height - H * scale) / 2;
 }
-addEventListener('resize', resize); resize();
+addEventListener('resize', resize);
+addEventListener('fullscreenchange', () => setTimeout(resize, 60));
+addEventListener('webkitfullscreenchange', () => setTimeout(resize, 60));
+if (window.visualViewport) visualViewport.addEventListener('resize', resize);
+resize();
 
 // ======================= ASSETS =======================
 const POSES = ['idle', 'punch', 'kick', 'block', 'hurt', 'special'];
@@ -368,7 +374,12 @@ cv.addEventListener('touchmove', e => {
     if (b && (b.id === 'left' || b.id === 'right') && (old === 'left' || old === 'right')) touchMap.set(t.identifier, b.id); }
   touchState();
 }, { passive: false });
-const endTouch = e => { e.preventDefault(); for (const t of e.changedTouches) touchMap.delete(t.identifier); touchState(); };
+const endTouch = e => {
+  e.preventDefault();
+  for (const t of e.changedTouches) touchMap.delete(t.identifier);
+  touchState();
+  if (showTouch && !fsEl()) goFullscreen();
+};
 cv.addEventListener('touchend', endTouch, { passive: false });
 cv.addEventListener('touchcancel', endTouch, { passive: false });
 cv.addEventListener('mousedown', e => {
@@ -383,10 +394,23 @@ cv.addEventListener('mousedown', e => {
 });
 addEventListener('mouseup', () => { if (mouseBtn) { mouseBtn = null; touchState(); } });
 
+function fsEl() { return document.fullscreenElement || document.webkitFullscreenElement; }
+function goFullscreen() {
+  try {
+    if (fsEl()) return;
+    const el = document.documentElement;
+    const req = el.requestFullscreen || el.webkitRequestFullscreen;
+    if (!req) return;
+    const p = req.call(el, { navigationUI: 'hide' });
+    if (p && p.then) p.then(() => {
+      try { screen.orientation && screen.orientation.lock && screen.orientation.lock('landscape').catch(() => { }); } catch (e) { }
+      setTimeout(resize, 80);
+    }).catch(() => { });
+  } catch (e) { }
+}
 function onTapScreen() {
   if (game.phase === 'title' && !game.ready) return;
-  try { if (!document.fullscreenElement && document.documentElement.requestFullscreen && matchMedia('(pointer:coarse)').matches)
-    document.documentElement.requestFullscreen().then(() => screen.orientation && screen.orientation.lock && screen.orientation.lock('landscape').catch(() => { })).catch(() => { }); } catch (e) { }
+  if (showTouch || matchMedia('(pointer:coarse)').matches) goFullscreen();
   startMatch();
 }
 function applyPlayerInput() {
