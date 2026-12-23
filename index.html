@@ -124,10 +124,16 @@ async function loadAll() {
 // ======================= AUDIO & VOICE CLIPS =======================
 let AC = null, lastClipT = 0, activeClip = null;
 const VOICE_CLIPS = {
-  start: [[11.0, 1.5], [17.0, 1.5], [33.5, 2.2], [54.5, 1.8]],
-  hit:   [[13.2, 1.6], [15.2, 1.4], [22.8, 1.3], [25.0, 1.5], [40.8, 1.8], [45.2, 1.6]],
-  parry: [[9.5, 1.2], [30.5, 2.2], [38.5, 1.8], [58.0, 1.8]],
-  ko:    [[44.0, 2.8], [48.0, 2.8], [27.5, 2.2], [35.5, 2.2]]
+  start:   [[17.2, 0.9], [54.7, 1.2], [11.1, 1.0]],
+  chase:   [[17.2, 0.8], [18.3, 0.9], [25.2, 1.0]],
+  dash:    [[17.2, 0.8], [18.3, 0.8]],
+  jump:    [[58.2, 0.7], [20.8, 0.7]],
+  punch:   [[41.1, 0.55], [41.9, 0.50], [42.8, 0.50], [22.7, 0.75]],
+  kick:    [[42.8, 0.65], [22.7, 0.85], [15.5, 0.85], [45.3, 1.15]],
+  block:   [[30.8, 0.75], [38.8, 0.85], [20.8, 0.80]],
+  parry:   [[31.8, 1.20], [13.2, 1.20]],
+  special: [[43.7, 1.10], [48.3, 1.30], [33.7, 1.20]],
+  ko:      [[45.3, 1.50], [48.3, 1.70], [27.5, 1.80]]
 };
 function audioInit() {
   if (!AC) { try { AC = new (window.AudioContext || window.webkitAudioContext)(); } catch (e) { } }
@@ -140,14 +146,14 @@ function audioInit() {
 function playClip(kind, force = false) {
   if (!AC || !fightBuf) return;
   const now = performance.now() / 1000;
-  if (!force && now - lastClipT < 1.35) return;
+  if (!force && now - lastClipT < 0.65) return;
   const list = VOICE_CLIPS[kind]; if (!list) return;
   const [off, dur] = list[Math.floor(Math.random() * list.length)];
   if (off >= fightBuf.duration) return;
   if (activeClip) { try { activeClip.stop(); } catch (e) { } activeClip = null; }
   lastClipT = now;
   const s = AC.createBufferSource(), g = AC.createGain();
-  s.buffer = fightBuf; g.gain.value = 0.78;
+  s.buffer = fightBuf; g.gain.value = 0.82;
   s.connect(g).connect(AC.destination);
   s.onended = () => { if (activeClip === s) activeClip = null; };
   activeClip = s;
@@ -169,6 +175,7 @@ function noise(dur, vol = .3, freq = 1200) {
 }
 const SFX = {
   whoosh: () => noise(.12, .12, 2500),
+  step: () => { noise(.05, .14, 420); tone(95, .05, 'sine', .12, -35); },
   dash: () => { noise(.14, .22, 3400); tone(320, .12, 'triangle', .12, 420); },
   hit: () => { noise(.15, .45, 900); tone(110, .15, 'sine', .4, -60); },
   heavy: () => { noise(.25, .6, 700); tone(80, .3, 'sine', .55, -40); },
@@ -211,7 +218,7 @@ class Fighter {
     return false;
   }
   startMove(m) {
-    if (m === 'special') { if (this.en < 100) return; this.en = 0; SFX.special(); if (this.key === 'panda') playVoice(); }
+    if (m === 'special') { if (this.en < 100) return; this.en = 0; SFX.special(); playClip('special', true); }
     else SFX.whoosh();
     this.state = m; this.t = 0; this.hitDone = false;
   }
@@ -220,6 +227,7 @@ class Fighter {
     this.dashCd = .75; this.invuln = .24;
     this.vx = (dir || this.facing) * 1150;
     SFX.dash();
+    if (this.key === 'panda') playClip('dash', true);
     sparks(this.x, GROUND - this.y - FIGHTER_H * .5, this.color, 12, 320);
   }
   update(dt, opp) {
@@ -268,10 +276,16 @@ class Fighter {
         const dir = (this.inp.right ? 1 : 0) - (this.inp.left ? 1 : 0);
         const speed = (dir * this.facing < 0 ? 260 : 340) * spdMult;
         this.x += dir * speed * dt;
+        const wasWalk = this.state === 'walk';
         this.state = dir ? 'walk' : 'idle';
-        if (dir) this.walkT += dt;
+        if (dir) {
+          const prevStep = Math.floor(this.walkT / .26);
+          this.walkT += dt;
+          if (this.grounded && Math.floor(this.walkT / .26) > prevStep) SFX.step();
+          if (!wasWalk && this.key === 'panda' && dir * this.facing > 0 && Math.random() < .45) playClip('chase');
+        }
         const maxJumps = this.hasAbility('parry') ? 2 : 1;
-        if (P.jump && this.jumps < maxJumps) { this.vy = 1050; this.jumps++; SFX.whoosh(); }
+        if (P.jump && this.jumps < maxJumps) { this.vy = 1050; this.jumps++; SFX.whoosh(); if (this.key === 'panda') playClip('jump'); }
         if (P.special && this.en >= 100) this.startMove('special');
         else if (P.kick) this.startMove('kick');
         else if (P.punch) this.startMove('punch');
@@ -356,14 +370,14 @@ function landHit(att, def, M) {
       return;
     }
     def.hp = Math.max(0, def.hp - M.dmg * .18); def.vx = dir * M.kb * .5;
-    SFX.block(); sparks(hx, hy, '#cfe8ff', 10, 300); addText(hx, hy - 30, 'BLOCK', '#cfe8ff');
+    SFX.block(); playClip('block'); sparks(hx, hy, '#cfe8ff', 10, 300); addText(hx, hy - 30, 'BLOCK', '#cfe8ff');
     att.en = Math.min(100, att.en + M.en * .4); def.en = Math.min(100, def.en + 6);
   } else {
     def.hp = Math.max(0, def.hp - M.dmg); def.vx = dir * M.kb; def.flash = .12;
     if (!def.grounded || M.proj) def.vy = 450;
     def.state = 'hurt'; def.stun = M.stun;
     (M.dmg >= 11 ? SFX.heavy : SFX.hit)();
-    if (M.dmg >= 12 || M.proj) playClip('hit');
+    playClip(M.proj ? 'special' : (att.state === 'kick' ? 'kick' : 'punch'), true);
     sparks(hx, hy, att.color, M.proj ? 40 : 18, M.proj ? 700 : 450); sparks(hx, hy, '#fff', 8, 300);
     addText(hx, hy - 40, '-' + Math.round(M.dmg), '#ffe14d');
     shake = M.proj ? 22 : M.dmg >= 11 ? 12 : 6; hitStop = M.proj ? .12 : .06;
@@ -371,7 +385,7 @@ function landHit(att, def, M) {
     game.combo[att.key] = (game.comboT[att.key] > 0 ? game.combo[att.key] : 0) + 1; game.comboT[att.key] = 1.1;
     if (game.combo[att.key] >= 3) {
       addText(att.x, GROUND - FIGHTER_H - 60, game.combo[att.key] + ' HIT COMBO!', att.color, 40);
-      playClip('hit', true);
+      playClip('kick', true);
     }
   }
   if (def.hp <= 0) ko(def, att);
