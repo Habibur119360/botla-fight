@@ -170,7 +170,10 @@ const SFX = {
   beep: () => tone(660, .1, 'square', .1),
   fight: () => { tone(440, .15, 'square', .12); setTimeout(() => tone(880, .3, 'square', .12), 120); }
 };
-function playVoice() { if (voice) { try { voice.currentTime = 0; voice.play(); } catch (e) { } } }
+function playVoice() {
+  if (activeClip) { try { activeClip.stop(); } catch (e) { } activeClip = null; }
+  if (voice) { try { voice.currentTime = 0; voice.play(); } catch (e) { } }
+}
 
 // ======================= FIGHTER =======================
 const MOVES = {
@@ -414,7 +417,7 @@ function ko(loser, winner) {
 }
 function endRound(winner, text) {
   game.phase = 'roundEnd'; game.phaseT = 0; game.banner = text; game.winner = winner;
-  if (winner) { winner.wins++; game.sub = winner.name + ' WINS'; }
+  if (winner) { winner.wins++; game.sub = winner.name + ' WINS'; if (winner.key === 'panda') setTimeout(playVoice, 600); }
   else game.sub = 'DRAW';
 }
 
