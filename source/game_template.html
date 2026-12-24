@@ -150,9 +150,12 @@ function loadImg(src) {
   return new Promise(res => { if (!src) return res(null); const i = new Image(); i.onload = () => res(i); i.onerror = () => res(null); i.src = src; });
 }
 async function loadAll() {
-  for (const ch of ['panda', 'farabe']) for (const p of POSES) {
-    const img = await loadImg(ASSETS[ch + '_' + p]);
-    if (img) SPR[ch][p] = { img, ...analyse(img) };
+  for (const ch of ROSTER) {
+    SPR[ch] = SPR[ch] || {};
+    for (const p of POSES) {
+      const img = await loadImg(ASSETS[ch + '_' + p]);
+      if (img) SPR[ch][p] = { img, ...analyse(img) };
+    }
   }
   bgImg = await loadImg(ASSETS.arena);
   if (ASSETS.voice) { voice = new Audio(ASSETS.voice); voice.preload = 'auto'; }
@@ -170,7 +173,15 @@ STATS.wins = STATS.wins || 0;
 STATS.bestWave = STATS.bestWave || 0;
 STATS.bestCombo = STATS.bestCombo || 0;
 STATS.muted = !!STATS.muted;
-STATS.hero = STATS.hero || 'panda';
+const FACE = {};
+// Add future fighters here + drop <id>_idle/punch/kick/block/hurt/special.png in source/raw/
+const CHAR = {
+  panda:  { name: 'PANDA',  title: 'HEAVY BRUISER', color: '#2fa8ff', pow: 1.08, def: 1.1, spd: .95, bars: [9, 6, 9] },
+  farabe: { name: 'FARABE', title: 'SPEED STRIKER', color: '#ff2b3d', pow: 1.0,  def: 1.0, spd: 1.1, bars: [7, 9, 6] }
+};
+const ROSTER = Object.keys(CHAR);
+STATS.hero = CHAR[STATS.hero] ? STATS.hero : ROSTER[0];
+STATS.opp = CHAR[STATS.opp] ? STATS.opp : (ROSTER[1] || ROSTER[0]);
 function saveStats() { try { localStorage.setItem('pvf_stats', JSON.stringify(STATS)); } catch (e) { } }
 
 // ======================= AUDIO & VOICE CLIPS =======================
@@ -270,9 +281,10 @@ class Fighter {
     this.reset();
   }
   setChar(key) {
-    this.key = key;
-    this.name = key === 'panda' ? 'PANDA' : 'FARABE';
-    this.color = key === 'panda' ? '#2fa8ff' : '#ff2b3d';
+    const C = CHAR[key] || CHAR[ROSTER[0]];
+    this.key = key in CHAR ? key : ROSTER[0];
+    this.name = C.name;
+    this.color = C.color;
   }
   reset() {
     Object.assign(this, { x: this.startX, y: 0, z: 0, tx: this.startX, ty: 0, tz: 0, vx: 0, vy: 0, facing: this.startF, hp: this.maxHp, shownHp: this.maxHp, en: 0,
@@ -473,11 +485,6 @@ function spawnProjectile(f) {
     });
   });
 }
-const FACE = {};
-const CHAR = {
-  panda:  { name: 'PANDA',  title: 'HEAVY BRUISER', color: '#2fa8ff', pow: 1.08, def: 1.1, spd: .95, bars: [9, 6, 9] },
-  farabe: { name: 'FARABE', title: 'SPEED STRIKER', color: '#ff2b3d', pow: 1.0, def: 1.0, spd: 1.1, bars: [7, 9, 6] }
-};
 function landHit(att, def, M) {
   M = { ...M, dmg: Math.max(1, Math.round(M.dmg * CHAR[att.key].pow / CHAR[def.key].def)) };
   const dir = Math.sign(def.x - att.x) || att.facing;
@@ -542,8 +549,8 @@ const game = {
 };
 
 function setupFightersForMode() {
-  const h = (game.mode === 'local2p' || game.mode === 'online') ? 'panda' : STATS.hero;
-  const opp = h === 'panda' ? 'farabe' : 'panda';
+  const h = game.mode === 'online' ? ROSTER[0] : STATS.hero;
+  const opp = game.mode === 'online' ? (ROSTER[1] || ROSTER[0]) : STATS.opp;
   panda.setChar(h);
   farabe.setChar(opp);
   panda.ai = false;
@@ -850,7 +857,13 @@ addEventListener('keydown', e => {
   audioInit();
   if (game.phase === 'select') {
     e.preventDefault();
-    if (['ArrowLeft', 'KeyA', 'ArrowRight', 'KeyD'].includes(e.code)) { STATS.hero = STATS.hero === 'panda' ? 'farabe' : 'panda'; saveStats(); }
+    if (['ArrowLeft', 'KeyA', 'ArrowRight', 'KeyD'].includes(e.code)) {
+      const dir = (e.code === 'ArrowRight' || e.code === 'KeyD') ? 1 : -1;
+      const cur = pickSlot === 'opp' ? STATS.opp : STATS.hero;
+      const next = ROSTER[(ROSTER.indexOf(cur) + dir + ROSTER.length) % ROSTER.length];
+      if (pickSlot === 'opp') STATS.opp = next; else STATS.hero = next;
+      saveStats();
+    } else if (e.code === 'Tab') { pickSlot = pickSlot === 'hero' ? 'opp' : 'hero'; }
     else if (e.code === 'Enter' || e.code === 'Space') confirmSelect();
     else if (e.code === 'Escape') game.phase = 'title';
     return;
@@ -1299,12 +1312,13 @@ function drawTitle(g) {
     const k = 520 / (s.bottom - s.top);
     g.save(); g.translate(x, H - 20 + Math.sin(t * 2 + x) * 4); g.scale(facing * k, k); g.translate(-s.cx, -s.bottom); g.drawImage(s.img, 0, 0); g.restore();
   };
-  drawBig('panda', W / 2 - 390, 1); drawBig('farabe', W / 2 + 390, -1);
-  txt(g, 'BOTLA FIGHT', W / 2, 48, 56, '#ffd23f', 'center', '#000', 9);
-  g.save(); g.translate(W / 2, 168); g.rotate(-.03);
-  txt(g, 'PANDA', -10, -45, 72, '#2fa8ff', 'center', '#fff', 8);
-  txt(g, 'VS', 0, 16, 52, '#ffd23f', 'center', '#000', 8);
-  txt(g, 'FARABE', 10, 76, 72, '#ff2b3d', 'center', '#fff', 8);
+  const C1 = CHAR[STATS.hero] || CHAR[ROSTER[0]], C2 = CHAR[STATS.opp] || CHAR[ROSTER[1] || ROSTER[0]];
+  drawBig(STATS.hero, W / 2 - 390, 1); drawBig(STATS.opp, W / 2 + 390, -1);
+  txt(g, 'BOTLA FIGHT', W / 2, 54, 62, '#ffd23f', 'center', '#000', 9);
+  g.save(); g.translate(W / 2, 168); g.rotate(-.025);
+  txt(g, C1.name, -10, -40, 66, C1.color, 'center', '#fff', 8);
+  txt(g, 'VS', 0, 18, 48, '#ffd23f', 'center', '#000', 8);
+  txt(g, C2.name, 10, 74, 66, C2.color, 'center', '#fff', 8);
   g.restore();
 
   if (!game.ready) { txt(g, 'LOADING...', W / 2, 420, 40); return; }
@@ -1318,9 +1332,9 @@ function drawTitle(g) {
 
   // Fighter selector with permanent arrows & face icon + Sound toggle
   const optW = 270, optGap = 18, optX = W / 2 - (2 * optW + optGap) / 2;
-  uiBtn(g, optX, 462, optW, 44, '\u21c6   ' + STATS.hero.toUpperCase() + '   \u25b6', STATS.hero === 'panda' ? 'rgba(47,168,255,.35)' : 'rgba(255,43,61,.35)', STATS.hero === 'panda' ? '#2fa8ff' : '#ff2b3d', () => openSelect('arcade', 1), 18);
-  drawFace(g, STATS.hero, optX + 6, 466, 36, STATS.hero === 'panda' ? '#2fa8ff' : '#ff2b3d');
-  txt(g, 'TAP TO CHANGE CHARACTER', optX + optW / 2, 520, 12, '#9eb4e8', 'center', '#000', 3);
+  uiBtn(g, optX, 462, optW, 44, '   \u21c6  ' + C1.name + ' vs ' + C2.name + '  \u25b6', 'rgba(25,38,70,.88)', C1.color, () => openSelect('arcade', 1), 15);
+  drawFace(g, STATS.hero, optX + 6, 466, 36, C1.color);
+  txt(g, 'TAP TO SELECT FIGHTERS', optX + optW / 2, 520, 12, '#9eb4e8', 'center', '#000', 3);
   uiBtn(g, optX + optW + optGap, 462, optW, 44, STATS.muted ? 'SOUND: OFF' : 'SOUND: ON', 'rgba(20,28,48,.85)', STATS.muted ? '#ff6a6a' : '#4dffb8', () => {
     STATS.muted = !STATS.muted; saveStats();
   }, 18);
@@ -1360,55 +1374,74 @@ function drawFace(g, key, x, y, size, color) {
   g.save(); g.lineWidth = 3; g.strokeStyle = color; g.shadowColor = color; g.shadowBlur = 8;
   g.beginPath(); g.roundRect ? g.roundRect(x, y, size, size, size * .18) : g.rect(x, y, size, size); g.stroke(); g.restore();
 }
-function openSelect(mode, stage) { game.pending = { mode, stage }; game.phase = 'select'; }
+let pickSlot = 'hero';
+function openSelect(mode, stage) { game.pending = { mode, stage }; pickSlot = 'hero'; game.phase = 'select'; }
 function confirmSelect() { const p = game.pending || { mode: 'arcade', stage: 1 }; startMatch(p.mode, p.stage); }
 function drawSelect(g) {
   drawBG(g); g.fillStyle = 'rgba(4,7,16,.78)'; g.fillRect(-700, -400, W + 1400, H + 800);
   const p = game.pending || { mode: 'arcade', stage: 1 };
-  txt(g, 'SELECT YOUR FIGHTER', W / 2, 52, 54, '#ffd23f', 'center', '#000', 8);
-  txt(g, STAGES[p.stage - 1].name, W / 2, 98, 20, '#9eb4e8', 'center', '#000', 4);
-  const hero = STATS.hero, foe = hero === 'panda' ? 'farabe' : 'panda';
+  txt(g, 'SELECT FIGHTERS', W / 2, 46, 50, '#ffd23f', 'center', '#000', 8);
+  txt(g, STAGES[p.stage - 1].name, W / 2, 86, 18, '#9eb4e8', 'center', '#000', 4);
+  const hero = STATS.hero, foe = STATS.opp;
   const t = performance.now() / 1000;
-  const side = (x, key, label, flip) => {
-    const C = CHAR[key], pw = 300, py = 120, ph = 560;
+  const side = (x, key, label, flip, active) => {
+    const C = CHAR[key] || CHAR[ROSTER[0]], pw = 290, py = 115, ph = 565;
     g.save();
-    g.fillStyle = 'rgba(12,18,36,.82)'; g.beginPath(); g.roundRect ? g.roundRect(x, py, pw, ph, 16) : g.rect(x, py, pw, ph); g.fill();
-    g.lineWidth = 3; g.strokeStyle = C.color; g.stroke(); g.restore();
-    txt(g, label, x + pw / 2, py + 26, 22, C.color, 'center', '#000', 4);
-    const s = SPR[key].idle;
+    g.fillStyle = active ? 'rgba(20,30,58,.92)' : 'rgba(12,18,36,.82)';
+    g.beginPath(); g.roundRect ? g.roundRect(x, py, pw, ph, 16) : g.rect(x, py, pw, ph); g.fill();
+    g.lineWidth = active ? 4.5 : 2.5; g.strokeStyle = C.color;
+    if (active) { g.shadowColor = C.color; g.shadowBlur = 16; }
+    g.stroke(); g.restore();
+    txt(g, label, x + pw / 2, py + 26, 20, C.color, 'center', '#000', 4);
+    const s = SPR[key] && SPR[key].idle;
     if (s) { const k = 380 / (s.bottom - s.top); g.save(); g.translate(x + pw / 2, py + 435 + Math.sin(t * 2 + x) * 3); g.scale((flip ? -1 : 1) * k, k); g.translate(-s.cx, -s.bottom); g.drawImage(s.img, 0, 0); g.restore(); }
-    g.fillStyle = 'rgba(0,0,0,.55)'; g.fillRect(x + 8, py + 450, pw - 16, 100);
-    drawFace(g, key, x + 16, py + 460, 80, C.color);
-    txt(g, C.name, x + 108, py + 488, 36, '#fff', 'left');
-    txt(g, C.title, x + 108, py + 527, 17, C.color, 'left', '#000', 3);
+    g.fillStyle = 'rgba(0,0,0,.58)'; g.fillRect(x + 8, py + 450, pw - 16, 102);
+    drawFace(g, key, x + 16, py + 461, 80, C.color);
+    txt(g, C.name, x + 106, py + 488, 34, '#fff', 'left');
+    txt(g, C.title, x + 106, py + 526, 16, C.color, 'left', '#000', 3);
   };
-  side(30, hero, 'PLAYER 1', false);
-  side(W - 330, foe, p.mode === 'arcade' ? 'OPPONENT' : 'PLAYER 2', true);
-  // hero cards
-  const cw = 250, ch = 350, cy = 135, gap = 24, cx0 = W / 2 - cw - gap / 2;
-  ['panda', 'farabe'].forEach((key, i) => {
-    const C = CHAR[key], x = cx0 + i * (cw + gap), sel = hero === key;
+  side(26, hero, 'PLAYER 1 (YOU)', false, pickSlot === 'hero');
+  side(W - 316, foe, 'OPPONENT', true, pickSlot === 'opp');
+
+  // Slot switcher tabs: Pick P1 (You) vs Pick Opponent
+  const tw = 240, tg = 16, tx = W / 2 - tw - tg / 2;
+  uiBtn(g, tx, 115, tw, 40, 'PICK P1 (YOU)', pickSlot === 'hero' ? 'rgba(47,168,255,.85)' : 'rgba(20,28,48,.85)', pickSlot === 'hero' ? '#fff' : '#3a4766', () => { pickSlot = 'hero'; }, 16);
+  uiBtn(g, tx + tw + tg, 115, tw, 40, 'PICK OPPONENT', pickSlot === 'opp' ? 'rgba(255,43,61,.85)' : 'rgba(20,28,48,.85)', pickSlot === 'opp' ? '#fff' : '#3a4766', () => { pickSlot = 'opp'; }, 16);
+
+  // Dynamic roster cards (scales cleanly as more characters are added!)
+  const n = ROSTER.length, gap = 18;
+  const cw = Math.min(250, Math.floor((W - 690 - gap * (n - 1)) / n));
+  const ch = 325, cy = 170, cx0 = W / 2 - (n * cw + (n - 1) * gap) / 2;
+  ROSTER.forEach((key, i) => {
+    const C = CHAR[key], x = cx0 + i * (cw + gap);
+    const isP1 = hero === key, isP2 = foe === key;
+    const sel = pickSlot === 'hero' ? isP1 : isP2;
     g.save();
     g.fillStyle = sel ? 'rgba(25,38,70,.95)' : 'rgba(14,20,38,.85)';
     g.beginPath(); g.roundRect ? g.roundRect(x, cy, cw, ch, 16) : g.rect(x, cy, cw, ch); g.fill();
     g.lineWidth = sel ? 5 : 2; g.strokeStyle = sel ? C.color : '#3a4766';
     if (sel) { g.shadowColor = C.color; g.shadowBlur = 20; }
     g.stroke(); g.restore();
-    drawFace(g, key, x + cw / 2 - 60, cy + 18, 120, C.color);
-    txt(g, C.name, x + cw / 2, cy + 168, 34, '#fff');
-    txt(g, C.title, x + cw / 2, cy + 200, 16, C.color, 'center', '#000', 3);
-    ['POWER', 'SPEED', 'DEFENSE'].forEach((lb, j) => {
-      const by = cy + 236 + j * 30;
-      txt(g, lb, x + 16, by, 14, '#cfd8ff', 'left', '#000', 3);
-      g.fillStyle = 'rgba(255,255,255,.14)'; g.fillRect(x + 100, by - 7, 130, 14);
-      g.fillStyle = C.color; g.fillRect(x + 100, by - 7, 130 * C.bars[j] / 10, 14);
+    const fs = Math.min(110, cw * .48);
+    drawFace(g, key, x + cw / 2 - fs / 2, cy + 16, fs, C.color);
+    txt(g, C.name, x + cw / 2, cy + fs + 38, Math.min(32, cw * .14), '#fff');
+    txt(g, C.title, x + cw / 2, cy + fs + 66, 14, C.color, 'center', '#000', 3);
+    ['PWR', 'SPD', 'DEF'].forEach((lb, j) => {
+      const by = cy + fs + 96 + j * 26;
+      txt(g, lb, x + 14, by, 13, '#cfd8ff', 'left', '#000', 3);
+      g.fillStyle = 'rgba(255,255,255,.14)'; g.fillRect(x + 62, by - 6, cw - 78, 12);
+      g.fillStyle = C.color; g.fillRect(x + 62, by - 6, (cw - 78) * C.bars[j] / 10, 12);
     });
-    if (sel) txt(g, '✔ SELECTED', x + cw / 2, cy + ch - 20, 16, '#4dffb8', 'center', '#000', 3);
-    uiHits.push({ x, y: cy, w: cw, h: ch, fn: () => { STATS.hero = key; saveStats(); } });
+    const tag = isP1 && isP2 ? 'P1 & OPP' : isP1 ? '✔ P1' : isP2 ? '✔ OPP' : '';
+    if (tag) txt(g, tag, x + cw / 2, cy + ch - 18, 15, '#4dffb8', 'center', '#000', 3);
+    uiHits.push({ x, y: cy, w: cw, h: ch, fn: () => {
+      if (pickSlot === 'opp') STATS.opp = key; else STATS.hero = key;
+      saveStats();
+    } });
   });
-  uiBtn(g, W / 2 - 140, 510, 280, 64, 'START FIGHT', 'rgba(30,190,120,.92)', '#4dffb8', confirmSelect, 26);
-  uiBtn(g, W / 2 - 140, 590, 280, 48, 'BACK', 'rgba(40,52,84,.92)', '#7e8cb0', () => { game.phase = 'title'; }, 20);
-  if (!showTouch) txt(g, 'A / D or ← → to switch · Enter to start · Esc to go back', W / 2, 668, 16, '#9eb4e8', 'center', '#000', 3);
+  uiBtn(g, W / 2 - 140, 515, 280, 62, 'START FIGHT', 'rgba(30,190,120,.92)', '#4dffb8', confirmSelect, 26);
+  uiBtn(g, W / 2 - 140, 592, 280, 46, 'BACK', 'rgba(40,52,84,.92)', '#7e8cb0', () => { game.phase = 'title'; }, 20);
+  if (!showTouch) txt(g, 'A/D switch · Tab switch P1/Opponent · Enter start · Esc back', W / 2, 668, 16, '#9eb4e8', 'center', '#000', 3);
 }
 function drawPause(g) {
   g.fillStyle = 'rgba(0,0,0,.74)'; g.fillRect(0, 0, W, H);

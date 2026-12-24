@@ -97,8 +97,10 @@ public static class Keyer {
 function Find-Raw($name) { foreach ($e in 'png', 'jpg', 'jpeg') { $p = Join-Path $raw "$name.$e"; if (Test-Path $p) { return $p } }; return $null }
 
 $poses = 'idle', 'punch', 'kick', 'block', 'hurt', 'special'
+$chars = Get-ChildItem $raw -Filter '*_idle.*' | ForEach-Object { ($_.BaseName -replace '_idle$', '') } | Sort-Object -Unique
+if (-not $chars) { $chars = 'panda', 'farabe' }
 $files = [ordered]@{}
-foreach ($c in 'panda', 'farabe') {
+foreach ($c in $chars) {
   foreach ($p in $poses) {
     $name = "${c}_$p"; $in = Find-Raw $name
     if (-not $in) { Write-Warning "missing $name"; continue }
