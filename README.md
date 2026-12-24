@@ -1,8 +1,8 @@
-# 🐼 PANDA vs FARABE 🥊
+# 🐼 BOTLA FIGHT 🥊
 
-A 2D street-fighting game for mobile and PC that runs in the browser. You play **Panda** against **Farabe** (computer AI).
+A 2.5D/3D-style street-fighting game for mobile and PC that runs in the browser. You play **Panda** or **Farabe** (1P vs Hard AI, or Online 2P via Room Code).
 
-**▶ Play online:** https://Habibur119360.github.io/panda-vs-farabe/
+**▶ Play online:** https://Habibur119360.github.io/botla-fight/
 
 ![icon](icons/icon-192.png)
 

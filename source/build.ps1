@@ -1,8 +1,8 @@
-# PANDA vs FARABE - build script
+# BOTLA FIGHT - build script
 # Run:  powershell -ExecutionPolicy Bypass -File source\build.ps1
 # Output:
 #   <repo root>/index.html + assets/ + icons/ + manifest + sw.js   -> website / GitHub Pages
-#   <repo root>/../PANDA_vs_FARABE_offline.html                    -> single offline file (share on WhatsApp)
+#   <repo root>/../BOTLA_FIGHT_offline.html                         -> single offline file (share on WhatsApp)
 $ErrorActionPreference = 'Stop'
 $src = Split-Path -Parent $MyInvocation.MyCommand.Path
 $root = Split-Path -Parent $src
@@ -131,9 +131,9 @@ $json = ($files.GetEnumerator() | ForEach-Object { '"' + $_.Key + '":"' + $_.Val
 
 $manifest = @'
 {
-  "name": "PANDA vs FARABE",
-  "short_name": "Panda vs Farabe",
-  "description": "Mobile fighting game - Panda vs Farabe",
+  "name": "BOTLA FIGHT",
+  "short_name": "Botla Fight",
+  "description": "Mobile fighting game - BOTLA FIGHT",
   "start_url": "./",
   "scope": "./",
   "display": "fullscreen",
@@ -152,7 +152,7 @@ $version = Get-Date -Format 'yyyyMMddHHmmss'
 $cacheList = @('./', 'index.html', 'manifest.webmanifest', 'icons/icon-192.png', 'icons/icon-512.png') + @($files.Values)
 $sw = @"
 // Offline cache - lets the game work without internet after the first visit
-const CACHE = 'panda-vs-farabe-$version';
+const CACHE = 'botla-fight-$version';
 const FILES = $((ConvertTo-Json $cacheList -Compress));
 self.addEventListener('install', e => { e.waitUntil(caches.open(CACHE).then(c => c.addAll(FILES))); self.skipWaiting(); });
 self.addEventListener('activate', e => { e.waitUntil(caches.keys().then(ks => Promise.all(ks.filter(k => k !== CACHE).map(k => caches.delete(k))))); self.clients.claim(); });
@@ -167,7 +167,7 @@ $data = ($files.GetEnumerator() | ForEach-Object {
     $mime = switch ([IO.Path]::GetExtension($p)) { '.png' { 'image/png' } '.jpg' { 'image/jpeg' } '.wav' { 'audio/wav' } '.m4a' { 'audio/mp4' } }
     '"' + $_.Key + '":"data:' + $mime + ';base64,' + [Convert]::ToBase64String([IO.File]::ReadAllBytes($p)) + '"'
   }) -join ",`n"
-$offline = Join-Path (Split-Path -Parent $root) 'PANDA_vs_FARABE_offline.html'
+$offline = Join-Path (Split-Path -Parent $root) 'BOTLA_FIGHT_offline.html'
 [IO.File]::WriteAllText($offline, $template.Replace('/*__ASSETS__*/', $data), $utf8)
 
 Write-Host "Website  -> $root\index.html"

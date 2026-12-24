@@ -7,8 +7,8 @@
 <meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="theme-color" content="#05070f">
 <meta name="apple-mobile-web-app-status-bar-style" content="black-fullscreen">
-<meta name="description" content="PANDA vs FARABE - mobile fighting game">
-<title>PANDA vs FARABE</title>
+<meta name="description" content="BOTLA FIGHT - Panda vs Farabe fighting game">
+<title>BOTLA FIGHT</title>
 <!--__HEAD__-->
 <style>
   html,body{margin:0;width:100%;height:100%;background:#000;overflow:hidden;position:fixed;inset:0;touch-action:none;
@@ -1300,10 +1300,11 @@ function drawTitle(g) {
     g.save(); g.translate(x, H - 20 + Math.sin(t * 2 + x) * 4); g.scale(facing * k, k); g.translate(-s.cx, -s.bottom); g.drawImage(s.img, 0, 0); g.restore();
   };
   drawBig('panda', W / 2 - 390, 1); drawBig('farabe', W / 2 + 390, -1);
-  g.save(); g.translate(W / 2, 145); g.rotate(-.04);
-  txt(g, 'PANDA', -10, -55, 88, '#2fa8ff', 'center', '#fff', 9);
-  txt(g, 'VS', 0, 18, 62, '#ffd23f', 'center', '#000', 9);
-  txt(g, 'FARABE', 10, 88, 88, '#ff2b3d', 'center', '#fff', 9);
+  txt(g, 'BOTLA FIGHT', W / 2, 48, 56, '#ffd23f', 'center', '#000', 9);
+  g.save(); g.translate(W / 2, 168); g.rotate(-.03);
+  txt(g, 'PANDA', -10, -45, 72, '#2fa8ff', 'center', '#fff', 8);
+  txt(g, 'VS', 0, 16, 52, '#ffd23f', 'center', '#000', 8);
+  txt(g, 'FARABE', 10, 76, 72, '#ff2b3d', 'center', '#fff', 8);
   g.restore();
 
   if (!game.ready) { txt(g, 'LOADING...', W / 2, 420, 40); return; }

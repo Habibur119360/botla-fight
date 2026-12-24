@@ -1,7 +1,7 @@
 {
-  "name": "PANDA vs FARABE",
-  "short_name": "Panda vs Farabe",
-  "description": "Mobile fighting game - Panda vs Farabe",
+  "name": "BOTLA FIGHT",
+  "short_name": "Botla Fight",
+  "description": "Mobile fighting game - BOTLA FIGHT",
   "start_url": "./",
   "scope": "./",
   "display": "fullscreen",
