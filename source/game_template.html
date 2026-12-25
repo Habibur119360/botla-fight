@@ -188,7 +188,8 @@ const CHAR = {
   abir:      { name: 'ABIR',       title: 'EMERALD BRAWLER',  color: '#22e58a', pow: 1.05, def: 1.05, spd: 1.02, bars: [8, 8, 8],  spec: 'EMERALD VORTEX',   perk: 'LIFESTEAL ON HIT' },
   apex:      { name: 'APEX',       title: 'CYBER TACTICIAN',  color: '#a855f7', pow: 1.02, def: 0.96, spd: 1.14, bars: [7, 10, 7], spec: 'VOID LIGHTNING',   perk: 'SKY BOLT + FAST EN' },
   careerend: { name: 'CAREEREND',  title: 'GOLD FINISHER',    color: '#ffd23f', pow: 1.12, def: 0.95, spd: 1.04, bars: [10, 8, 6], spec: 'GOLDEN METEOR',    perk: '25% CRIT HIT (1.6x)' },
-  gem:       { name: 'GEM',        title: 'CYAN GUARDIAN',    color: '#22d3ee', pow: 0.98, def: 1.12, spd: 1.05, bars: [7, 8, 9],  spec: 'CRYO FREEZE',      perk: 'ICE SHIELD + FREEZE' }
+  gem:       { name: 'GEM',        title: 'CYAN GUARDIAN',    color: '#22d3ee', pow: 0.98, def: 1.12, spd: 1.05, bars: [7, 8, 9],  spec: 'CRYO FREEZE',      perk: 'ICE SHIELD + FREEZE' },
+  jonathan:  { name: 'JONATHAN',   title: 'LUNGI MASTER',     color: '#f97316', pow: 1.07, def: 1.04, spd: 1.08, bars: [9, 8, 8],  spec: 'SANDAL TORNADO',   perk: '15% DODGE + LONG KICK' }
 };
 const ROSTER = Object.keys(CHAR);
 STATS.hero = CHAR[STATS.hero] ? STATS.hero : ROSTER[0];
@@ -371,7 +372,7 @@ class Fighter {
       if (!this.hitDone && this.t >= M.a0 && this.t <= M.a1) {
         if (M.proj) { this.hitDone = true; spawnProjectile(this, opp); }
         else {
-          const rng = M.range + (this.key === 'panda' ? 22 : 0);
+          const rng = M.range + (this.key === 'panda' ? 22 : (this.key === 'jonathan' && this.state === 'kick' ? 35 : 0));
           const dx = (opp.x - this.x) * this.facing, dy = Math.abs(opp.y - this.y), dzz = Math.abs(opp.z - this.z);
           if (dx > 0 && dx < rng && dy < 170 && dzz < 72 && opp.state !== 'ko' && opp.invuln <= 0) {
             this.hitDone = true;
@@ -540,9 +541,9 @@ function spawnProjectile(f, opp) {
     projectiles.push({
       owner: f, x: f.x + f.facing * 110, z: Math.max(-ZR, Math.min(ZR, f.z + oz)), h: f.y + FIGHTER_H * .58,
       vx: f.facing * (f.key === 'gem' ? 1150 : mega ? 1120 : 950), color: f.color, life: 2, trail: [],
-      dmg: isMain ? (f.key === 'careerend' ? 34 : f.key === 'panda' ? 26 : f.key === 'abir' ? 22 : f.key === 'gem' ? 20 : 24) : 14,
-      kb: f.key === 'panda' ? 540 : f.key === 'careerend' ? 500 : 420,
-      rad: f.key === 'careerend' || f.key === 'panda' ? 78 : 60,
+      dmg: isMain ? (f.key === 'careerend' ? 34 : f.key === 'panda' ? 26 : f.key === 'jonathan' ? 28 : f.key === 'abir' ? 22 : f.key === 'gem' ? 20 : 24) : 14,
+      kb: f.key === 'panda' ? 540 : f.key === 'careerend' ? 500 : f.key === 'jonathan' ? 480 : 420,
+      rad: f.key === 'careerend' || f.key === 'panda' || f.key === 'jonathan' ? 78 : 60,
       lifesteal: f.key === 'abir' ? 12 : 0,
       freeze: f.key === 'gem' ? 1.35 : 0,
       launch: f.key === 'panda' ? 680 : 0
@@ -550,6 +551,11 @@ function spawnProjectile(f, opp) {
   });
 }
 function landHit(att, def, M) {
+  if (!M.proj && def.key === 'jonathan' && def.state !== 'hurt' && Math.random() < .15) {
+    const dx = projX(def.x, def.z), dy = projY(def.z) - def.y * pz(def.z) - FIGHTER_H * pz(def.z) * .7;
+    def.invuln = .2; addText(dx, dy, 'DODGE!', '#f97316', 28); SFX.whoosh();
+    return;
+  }
   let dmg = M.dmg * CHAR[att.key].pow / CHAR[def.key].def;
   const isCrit = !M.proj && att.key === 'careerend' && Math.random() < .25;
   if (isCrit) dmg *= 1.6;
@@ -1876,7 +1882,11 @@ function render() {
 
 game.phase = 'title';
 if ('serviceWorker' in navigator && location.protocol.startsWith('http')) {
-  addEventListener('load', () => navigator.serviceWorker.register('sw.js').catch(() => { }));
+  if (location.hostname === 'localhost' || location.hostname === '127.0.0.1') {
+    navigator.serviceWorker.getRegistrations().then(rs => rs.forEach(r => r.unregister())).catch(() => { });
+  } else {
+    addEventListener('load', () => navigator.serviceWorker.register('sw.js').catch(() => { }));
+  }
 }
 const DEMO = location.hash === '#demo';
 const ROOM_PARAM = new URLSearchParams(location.search).get('room') || '';
