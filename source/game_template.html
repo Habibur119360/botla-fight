@@ -154,22 +154,36 @@ function analyse(img) {
   return { top, bottom, cx: n ? sx / n : img.width / 2 };
 }
 function loadImg(src) {
-  return new Promise(res => { if (!src) return res(null); const i = new Image(); i.onload = () => res(i); i.onerror = () => res(null); i.src = src; });
+  return new Promise(res => {
+    if (!src) return res(null);
+    let done = false;
+    const fin = v => { if (!done) { done = true; res(v); } };
+    const t = setTimeout(() => fin(null), 8000);
+    const i = new Image();
+    i.onload = () => { clearTimeout(t); fin(i); };
+    i.onerror = () => { clearTimeout(t); fin(null); };
+    i.src = src;
+  });
 }
 async function loadAll() {
-  for (const ch of ROSTER) {
-    SPR[ch] = SPR[ch] || {};
-    for (const p of POSES) {
-      const img = await loadImg(ASSETS[ch + '_' + p]);
-      if (img) SPR[ch][p] = { img, ...analyse(img) };
-    }
-  }
-  bgImg = await loadImg(ASSETS.arena);
+  const loadPose = (ch, p) => loadImg(ASSETS[ch + '_' + p]).then(img => {
+    if (img) { SPR[ch] = SPR[ch] || {}; SPR[ch][p] = { img, ...analyse(img) }; }
+  });
+  // Load arena + idle sprites in parallel first so the game is playable in ~1s
+  await Promise.all([
+    loadImg(ASSETS.arena).then(img => { bgImg = img; }),
+    ...ROSTER.map(ch => loadPose(ch, 'idle'))
+  ]);
+  game.ready = true;
+  // Load remaining combat poses & audio in parallel in background
+  const rest = [];
+  for (const ch of ROSTER) for (const p of POSES) if (p !== 'idle') rest.push(loadPose(ch, p));
   if (ASSETS.voice) { voice = new Audio(ASSETS.voice); voice.preload = 'auto'; }
   if (ASSETS.fightVoice) {
     fightAudioEl = new Audio(ASSETS.fightVoice); fightAudioEl.preload = 'auto';
-    try { fightRaw = await (await fetch(ASSETS.fightVoice)).arrayBuffer(); decodeFightAudio(); } catch (e) { }
+    rest.push(fetch(ASSETS.fightVoice).then(r => r.arrayBuffer()).then(b => { fightRaw = b; decodeFightAudio(); }).catch(() => { }));
   }
+  Promise.all(rest);
 }
 
 // ======================= STATS & SETTINGS =======================
