@@ -1365,16 +1365,18 @@ const KEYMAP = { ArrowLeft: 'left', KeyA: 'left', ArrowRight: 'right', KeyD: 'ri
 const KEYMAP_P1 = { KeyA: 'left', KeyD: 'right', KeyW: 'jump', KeyF: 'punch', KeyG: 'kick', KeyH: 'block', KeyS: 'block', KeyR: 'special', ShiftLeft: 'dash' };
 const KEYMAP_P2 = { ArrowLeft: 'left', ArrowRight: 'right', ArrowUp: 'jump', KeyJ: 'punch', KeyK: 'kick', KeyL: 'block', ArrowDown: 'block', KeyI: 'special', KeyU: 'special', ShiftRight: 'dash' };
 const uiHits = [];
+function isSpectating() { return game.mode === 'online' && net.myId !== net.p1Id && net.myId !== net.p2Id; }
 function myFighter() { return (game.mode === 'online' && net.myId === net.p2Id) ? farabe : panda; }
 const guestPress = {};
 function pushAction(a) {
-  if (game.mode === 'online' && net.role === 'spectator') return;
+  if (isSpectating()) return;
   if (game.mode === 'online' && net.role !== 'host') { guestPress[a] = true; return; }
   myFighter().press[a] = true;
 }
 
 addEventListener('keydown', e => {
   if (netModal.classList.contains('open')) return;
+  if (isSpectating() && e.code !== 'Escape' && e.code !== 'KeyP') return;
   audioInit();
   if (game.phase === 'select') {
     e.preventDefault();
@@ -1537,8 +1539,8 @@ function onTapScreen() {
   if (game.phase === 'matchEnd') {
     if (game.mode === 'online') {
       if (!net.connected) { game.phase = 'title'; return; }
-      if (net.role === 'spectator') return;
-      if (net.role === 'guest') { netSend({ t: 'R' }, true); game.sub = 'REMATCH REQUESTED...'; return; }
+      if (isSpectating()) return;
+      if (net.role !== 'host') { netSend({ t: 'R' }, true); game.sub = 'REMATCH REQUESTED...'; return; }
       netSend({ t: 'RS' }, true); startMatch('online'); return;
     }
     if (game.mode === 'arcade') { startMatch('arcade', farabe.wins >= 2 ? game.stage : 1); return; }
@@ -1553,8 +1555,8 @@ function applyPlayerInput() {
     farabe.inp.left = !!keys2.left; farabe.inp.right = !!keys2.right; farabe.inp.block = !!keys2.block;
     return;
   }
-  if (game.mode === 'online' && net.role === 'spectator') return;
   if (game.mode === 'online' && net.role !== 'host') {
+    if (isSpectating()) return;
     const inp = { left: !!held('left'), right: !!held('right'), up: !!held('up'), down: !!held('down'), block: !!held('block') };
     const pr = { ...guestPress }; for (const k in guestPress) delete guestPress[k];
     netSendInput(inp, pr);
@@ -1862,7 +1864,7 @@ function drawHUD(g) {
     const roleTxt = isSpec ? '👁 SPECTATING ' + panda.name + ' VS ' + farabe.name : (net.transport + ' ' + (net.ping ? net.ping + 'ms' : 'LIVE') + ' · YOU = ' + myFighter().name + specTxt);
     txt(g, roleTxt, W / 2, 152, 15, '#9ee7ff', 'center', '#000', 2);
   }
-  uiBtn(g, W / 2 - 72, 102, 86, 26, showTouch ? 'PAD: ON' : 'PAD: OFF', showTouch ? 'rgba(47,168,255,.4)' : 'rgba(0,0,0,.6)', '#556', () => { showTouch = !showTouch; touchState(); }, 14);
+  if (!isSpectating()) uiBtn(g, W / 2 - 72, 102, 86, 26, showTouch ? 'PAD: ON' : 'PAD: OFF', showTouch ? 'rgba(47,168,255,.4)' : 'rgba(0,0,0,.6)', '#556', () => { showTouch = !showTouch; touchState(); }, 14);
   uiBtn(g, W / 2 + 20, 102, 52, 26, '⏸', 'rgba(0,0,0,.65)', '#ffd23f', () => { game.paused = !game.paused; }, 16);
 }
 function drawButtons(g) {
@@ -2142,7 +2144,7 @@ function render() {
       const subTxt = game.mode === 'survival' ? `REACHED WAVE ${game.wave} (BEST: ${STATS.bestWave})` : game.mode === 'arcade' ? (champ ? 'ALL 5 STAGES CLEARED! 🏆' : 'REACHED STAGE ' + game.stage + '/5') : 'MATCH COMPLETE';
       txt(g, subTxt, W / 2, 230, 42, '#fff');
       if (game.mode === 'arcade') txt(g, 'SCORE ' + game.score + '  ·  BEST ' + (STATS.bestScore || 0), W / 2, 280, 28, '#4dffb8');
-      if (Math.sin(performance.now() / 200) > -.3) txt(g, (game.mode === 'online' && net.role === 'guest') ? (showTouch ? 'TAP FOR REMATCH' : 'PRESS ENTER FOR REMATCH') : (game.mode === 'arcade' && farabe.wins >= 2) ? (showTouch ? 'TAP TO RETRY STAGE ' + game.stage : 'PRESS ENTER TO RETRY STAGE ' + game.stage) : (showTouch ? 'TAP TO PLAY AGAIN' : 'PRESS ENTER TO PLAY AGAIN'), W / 2, 335, 34, '#ffd23f');
+      if (Math.sin(performance.now() / 200) > -.3) txt(g, isSpectating() ? '👁 SPECTATING · WAITING FOR REMATCH' : (game.mode === 'online' && net.role !== 'host') ? (showTouch ? 'TAP FOR REMATCH' : 'PRESS ENTER FOR REMATCH') : (game.mode === 'arcade' && farabe.wins >= 2) ? (showTouch ? 'TAP TO RETRY STAGE ' + game.stage : 'PRESS ENTER TO RETRY STAGE ' + game.stage) : (showTouch ? 'TAP TO PLAY AGAIN' : 'PRESS ENTER TO PLAY AGAIN'), W / 2, 335, 34, '#ffd23f');
     }
   }
   drawButtons(g);
