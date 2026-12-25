@@ -176,8 +176,12 @@ STATS.muted = !!STATS.muted;
 const FACE = {};
 // Add future fighters here + drop <id>_idle/punch/kick/block/hurt/special.png in source/raw/
 const CHAR = {
-  panda:  { name: 'PANDA',  title: 'HEAVY BRUISER', color: '#2fa8ff', pow: 1.08, def: 1.1, spd: .95, bars: [9, 6, 9] },
-  farabe: { name: 'FARABE', title: 'SPEED STRIKER', color: '#ff2b3d', pow: 1.0,  def: 1.0, spd: 1.1, bars: [7, 9, 6] }
+  panda:     { name: 'PANDA',      title: 'HEAVY BRUISER',    color: '#2fa8ff', pow: 1.08, def: 1.10, spd: 0.95, bars: [9, 6, 9] },
+  farabe:    { name: 'FARABE',     title: 'SPEED STRIKER',    color: '#ff2b3d', pow: 1.00, def: 1.00, spd: 1.10, bars: [7, 9, 6] },
+  abir:      { name: 'ABIR',       title: 'EMERALD BRAWLER',  color: '#22e58a', pow: 1.05, def: 1.05, spd: 1.02, bars: [8, 8, 8] },
+  apex:      { name: 'APEX',       title: 'CYBER TACTICIAN',  color: '#a855f7', pow: 1.02, def: 0.96, spd: 1.14, bars: [7, 10, 7] },
+  careerend: { name: 'CAREEREND',  title: 'GOLD FINISHER',    color: '#ffd23f', pow: 1.12, def: 0.95, spd: 1.04, bars: [10, 8, 6] },
+  gem:       { name: 'GEM',        title: 'CYAN GUARDIAN',    color: '#22d3ee', pow: 0.98, def: 1.12, spd: 1.05, bars: [7, 8, 9] }
 };
 const ROSTER = Object.keys(CHAR);
 STATS.hero = CHAR[STATS.hero] ? STATS.hero : ROSTER[0];
@@ -446,6 +450,10 @@ class Fighter {
     g.shadowColor = this.color;
     g.shadowBlur = (this.ai && game.stage === 5 && game.mode === 'arcade') || this.en >= 100 ? 28 : 14;
     if (this.state === 'ko') { const k = Math.min(1, this.t * 3); g.rotate(-this.facing * k * Math.PI / 2 * .92); g.translate(0, k * 10); }
+    else if (pose !== 'idle' && !set[pose]) {
+      const ang = pose === 'hurt' ? -0.18 : pose === 'kick' ? -0.12 : pose === 'block' ? -0.06 : 0.16;
+      g.rotate(this.facing * ang);
+    }
     g.scale(this.facing, 1);
     let sy = 1, bob = 0;
     if (this.state === 'idle') sy = 1 + Math.sin(performance.now() / 260) * .014;
@@ -1408,32 +1416,49 @@ function drawSelect(g) {
   uiBtn(g, tx, 115, tw, 40, 'PICK P1 (YOU)', pickSlot === 'hero' ? 'rgba(47,168,255,.85)' : 'rgba(20,28,48,.85)', pickSlot === 'hero' ? '#fff' : '#3a4766', () => { pickSlot = 'hero'; }, 16);
   uiBtn(g, tx + tw + tg, 115, tw, 40, 'PICK OPPONENT', pickSlot === 'opp' ? 'rgba(255,43,61,.85)' : 'rgba(20,28,48,.85)', pickSlot === 'opp' ? '#fff' : '#3a4766', () => { pickSlot = 'opp'; }, 16);
 
-  // Dynamic roster cards (scales cleanly as more characters are added!)
-  const n = ROSTER.length, gap = 18;
-  const cw = Math.min(250, Math.floor((W - 690 - gap * (n - 1)) / n));
-  const ch = 325, cy = 170, cx0 = W / 2 - (n * cw + (n - 1) * gap) / 2;
+  // Dynamic roster grid (1 row for <=3, 2 rows for 4-6+ fighters)
+  const n = ROSTER.length, cols = n <= 3 ? n : Math.ceil(n / 2), rows = Math.ceil(n / cols);
+  const gap = rows > 1 ? 12 : 18, areaW = W - 670;
+  const cw = Math.min(240, Math.floor((areaW - gap * (cols - 1)) / cols));
+  const ch = rows > 1 ? 160 : 325, cy0 = 168;
   ROSTER.forEach((key, i) => {
-    const C = CHAR[key], x = cx0 + i * (cw + gap);
+    const col = i % cols, row = Math.floor(i / cols);
+    const rowCols = row === rows - 1 ? (n - row * cols) : cols;
+    const rx0 = W / 2 - (rowCols * cw + (rowCols - 1) * gap) / 2;
+    const C = CHAR[key], x = rx0 + col * (cw + gap), cy = cy0 + row * (ch + gap);
     const isP1 = hero === key, isP2 = foe === key;
     const sel = pickSlot === 'hero' ? isP1 : isP2;
     g.save();
     g.fillStyle = sel ? 'rgba(25,38,70,.95)' : 'rgba(14,20,38,.85)';
-    g.beginPath(); g.roundRect ? g.roundRect(x, cy, cw, ch, 16) : g.rect(x, cy, cw, ch); g.fill();
-    g.lineWidth = sel ? 5 : 2; g.strokeStyle = sel ? C.color : '#3a4766';
-    if (sel) { g.shadowColor = C.color; g.shadowBlur = 20; }
+    g.beginPath(); g.roundRect ? g.roundRect(x, cy, cw, ch, 14) : g.rect(x, cy, cw, ch); g.fill();
+    g.lineWidth = sel ? 4.5 : 2; g.strokeStyle = sel ? C.color : '#3a4766';
+    if (sel) { g.shadowColor = C.color; g.shadowBlur = 18; }
     g.stroke(); g.restore();
-    const fs = Math.min(110, cw * .48);
-    drawFace(g, key, x + cw / 2 - fs / 2, cy + 16, fs, C.color);
-    txt(g, C.name, x + cw / 2, cy + fs + 38, Math.min(32, cw * .14), '#fff');
-    txt(g, C.title, x + cw / 2, cy + fs + 66, 14, C.color, 'center', '#000', 3);
-    ['PWR', 'SPD', 'DEF'].forEach((lb, j) => {
-      const by = cy + fs + 96 + j * 26;
-      txt(g, lb, x + 14, by, 13, '#cfd8ff', 'left', '#000', 3);
-      g.fillStyle = 'rgba(255,255,255,.14)'; g.fillRect(x + 62, by - 6, cw - 78, 12);
-      g.fillStyle = C.color; g.fillRect(x + 62, by - 6, (cw - 78) * C.bars[j] / 10, 12);
-    });
-    const tag = isP1 && isP2 ? 'P1 & OPP' : isP1 ? '✔ P1' : isP2 ? '✔ OPP' : '';
-    if (tag) txt(g, tag, x + cw / 2, cy + ch - 18, 15, '#4dffb8', 'center', '#000', 3);
+    if (rows > 1) {
+      const fs = Math.min(72, cw * .36);
+      drawFace(g, key, x + 12, cy + 16, fs, C.color);
+      const tx2 = x + fs + 22, bw = Math.max(24, cw - fs - 36);
+      txt(g, C.name, tx2, cy + 28, Math.min(20, cw * .11), '#fff', 'left', '#000', 4);
+      txt(g, C.title, tx2, cy + 48, 11, C.color, 'left', '#000', 3);
+      ['PWR', 'SPD', 'DEF'].forEach((lb, j) => {
+        const by = cy + 70 + j * 20;
+        g.fillStyle = 'rgba(255,255,255,.14)'; g.fillRect(tx2, by - 4, bw, 8);
+        g.fillStyle = C.color; g.fillRect(tx2, by - 4, bw * C.bars[j] / 10, 8);
+      });
+    } else {
+      const fs = Math.min(110, cw * .48);
+      drawFace(g, key, x + cw / 2 - fs / 2, cy + 16, fs, C.color);
+      txt(g, C.name, x + cw / 2, cy + fs + 38, Math.min(32, cw * .14), '#fff');
+      txt(g, C.title, x + cw / 2, cy + fs + 66, 14, C.color, 'center', '#000', 3);
+      ['PWR', 'SPD', 'DEF'].forEach((lb, j) => {
+        const by = cy + fs + 96 + j * 26;
+        txt(g, lb, x + 14, by, 13, '#cfd8ff', 'left', '#000', 3);
+        g.fillStyle = 'rgba(255,255,255,.14)'; g.fillRect(x + 62, by - 6, cw - 78, 12);
+        g.fillStyle = C.color; g.fillRect(x + 62, by - 6, (cw - 78) * C.bars[j] / 10, 12);
+      });
+    }
+    const tag = isP1 && isP2 ? '✔ P1 & OPP' : isP1 ? '✔ P1' : isP2 ? '✔ OPP' : '';
+    if (tag) txt(g, tag, x + cw / 2, cy + ch - 15, 14, '#4dffb8', 'center', '#000', 3);
     uiHits.push({ x, y: cy, w: cw, h: ch, fn: () => {
       if (pickSlot === 'opp') STATS.opp = key; else STATS.hero = key;
       saveStats();
