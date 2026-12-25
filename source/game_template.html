@@ -70,17 +70,19 @@
       </div>
       <div style="display:grid;grid-template-columns:1fr 1fr;gap:8px;margin:8px 0">
         <div id="slotP1" style="background:#070b16;border:2px solid #2fa8ff;border-radius:10px;padding:8px">
-          <div style="font-size:11px;color:#2fa8ff;font-weight:800">PLAYER 1 (HOST)</div>
+          <div style="font-size:11px;color:#2fa8ff;font-weight:800">PLAYER 1</div>
           <div id="lblSlotP1" style="font:900 15px system-ui;color:#fff;margin-top:3px">PANDA</div>
+          <button id="btnDropP1" style="display:none;margin-top:6px;padding:3px 8px;font:700 11px system-ui;border:none;border-radius:6px;background:#334155;color:#fff;cursor:pointer">→ Spectate</button>
         </div>
         <div id="slotP2" style="background:#070b16;border:2px solid #ff2b3d;border-radius:10px;padding:8px">
           <div style="font-size:11px;color:#ff2b3d;font-weight:800">PLAYER 2</div>
           <div id="lblSlotP2" style="font:900 15px system-ui;color:#7e8cb0;margin-top:3px">Waiting...</div>
+          <button id="btnDropP2" style="display:none;margin-top:6px;padding:3px 8px;font:700 11px system-ui;border:none;border-radius:6px;background:#334155;color:#fff;cursor:pointer">→ Spectate</button>
         </div>
       </div>
       <div style="background:#070b16;border:1px solid #283454;border-radius:10px;padding:8px;margin:8px 0;text-align:left">
         <div id="lblSpecHdr" style="font-size:11px;color:#c084fc;font-weight:800">👁 SPECTATORS (0) — Unlimited</div>
-        <div id="lblSpecList" style="font-size:12px;color:#b8c4e0;margin-top:4px;max-height:54px;overflow-y:auto">No spectators yet</div>
+        <div id="lblSpecList" style="font-size:12px;color:#b8c4e0;margin-top:6px;max-height:84px;overflow-y:auto;display:flex;flex-direction:column;gap:4px">No spectators yet</div>
       </div>
       <div class="netRow" id="netLobbyActs">
         <button class="netBtn" id="btnSwapSlot" style="display:none;background:#7c3aed">SWITCH P2 / SPECTATE</button>
@@ -799,7 +801,9 @@ const net = {
   topic: '', topicBytes: null, seq: 0, seenSeq: new Set(),
   role: null, code: '', connected: false, lastSend: 0, lastInpSend: 0, lastInpKey: '',
   ping: 0, lastPing: 0, lastRxT: 0, joinTimer: null, joinTimeout: null, lobbyStarted: false,
-  myChar: STATS.hero || ROSTER[0], hostChar: ROSTER[0], guestChar: ROSTER[1] || ROSTER[0], specs: new Set(), specCount: 0,
+  myChar: STATS.hero || ROSTER[0], hostChar: ROSTER[0], guestChar: ROSTER[1] || ROSTER[0],
+  p1Id: '', p2Id: '', members: new Map(), specs: new Set(), specCount: 0,
+  remoteP1Inp: { left: false, right: false, up: false, down: false, block: false }, remoteP1Press: {},
   remoteInp: { left: false, right: false, up: false, down: false, block: false }, remotePress: {}
 };
 const netModal = document.getElementById('netModal');
@@ -811,15 +815,44 @@ const inCode = document.getElementById('inCode');
 const lblNetChar = document.getElementById('lblNetChar');
 const lblSlotP1 = document.getElementById('lblSlotP1');
 const lblSlotP2 = document.getElementById('lblSlotP2');
+const btnDropP1 = document.getElementById('btnDropP1');
+const btnDropP2 = document.getElementById('btnDropP2');
 const lblSpecHdr = document.getElementById('lblSpecHdr');
 const lblSpecList = document.getElementById('lblSpecList');
 const btnSwapSlot = document.getElementById('btnSwapSlot');
 const btnStartOnline = document.getElementById('btnStartOnline');
 
-function renderLobby(p1Char, p2Id, p2Char, specIds) {
-  const c1 = CHAR[p1Char] || CHAR[ROSTER[0]];
-  lblSlotP1.textContent = c1.name + (net.role === 'host' ? ' (YOU)' : '');
-  lblSlotP1.style.color = c1.color;
+function assignSlot(sid, target) {
+  if (net.role !== 'host' || net.lobbyStarted) return;
+  if (target === 'spec') {
+    if (net.p1Id === sid) net.p1Id = '';
+    if (net.p2Id === sid) net.p2Id = '';
+    net.specs.add(sid);
+  } else if (target === 'p1') {
+    if (net.p2Id === sid) net.p2Id = '';
+    if (net.p1Id && net.p1Id !== sid) net.specs.add(net.p1Id);
+    net.specs.delete(sid);
+    net.p1Id = sid;
+  } else if (target === 'p2') {
+    if (net.p1Id === sid) net.p1Id = '';
+    if (net.p2Id && net.p2Id !== sid) net.specs.add(net.p2Id);
+    net.specs.delete(sid);
+    net.p2Id = sid;
+  }
+  broadcastLobby();
+}
+btnDropP1.onclick = () => assignSlot(net.p1Id, 'spec');
+btnDropP2.onclick = () => assignSlot(net.p2Id, 'spec');
+
+function renderLobby(p1Id, p1Char, p2Id, p2Char, specEntries) {
+  if (p1Id) {
+    const c1 = CHAR[p1Char] || CHAR[ROSTER[0]];
+    lblSlotP1.textContent = c1.name + (p1Id === net.myId ? ' (YOU)' : '');
+    lblSlotP1.style.color = c1.color;
+  } else {
+    lblSlotP1.textContent = 'Empty';
+    lblSlotP1.style.color = '#7e8cb0';
+  }
   if (p2Id) {
     const c2 = CHAR[p2Char] || CHAR[ROSTER[1] || ROSTER[0]];
     lblSlotP2.textContent = c2.name + (p2Id === net.myId ? ' (YOU)' : '');
@@ -828,38 +861,68 @@ function renderLobby(p1Char, p2Id, p2Char, specIds) {
     lblSlotP2.textContent = 'Waiting...';
     lblSlotP2.style.color = '#7e8cb0';
   }
-  const sList = specIds || [];
+  btnDropP1.style.display = (net.role === 'host' && p1Id) ? 'inline-block' : 'none';
+  btnDropP2.style.display = (net.role === 'host' && p2Id) ? 'inline-block' : 'none';
+
+  const sList = specEntries || [];
   lblSpecHdr.textContent = `👁 SPECTATORS (${sList.length}) — Unlimited`;
-  lblSpecList.textContent = sList.length
-    ? sList.map((id, i) => `Viewer ${i + 1}` + (id === net.myId ? ' (YOU)' : '')).join(' · ')
-    : 'No spectators yet';
+  lblSpecList.innerHTML = '';
+  if (!sList.length) {
+    lblSpecList.textContent = 'No spectators yet';
+  } else {
+    sList.forEach(([sid, ch], i) => {
+      const C = CHAR[ch] || CHAR[ROSTER[0]];
+      const row = document.createElement('div');
+      row.style.cssText = 'display:flex;align-items:center;justify-content:space-between;gap:6px;background:#101628;padding:4px 8px;border-radius:6px';
+      const txtEl = document.createElement('span');
+      txtEl.textContent = `Viewer ${i + 1} (${C.name})` + (sid === net.myId ? ' (YOU)' : '');
+      txtEl.style.color = sid === net.myId ? '#4dffb8' : '#e2e8f0';
+      row.appendChild(txtEl);
+      if (net.role === 'host') {
+        const acts = document.createElement('span');
+        acts.style.cssText = 'display:flex;gap:4px';
+        const mk = (lbl, bg, fn) => {
+          const b = document.createElement('button');
+          b.textContent = lbl; b.onclick = fn;
+          b.style.cssText = `padding:2px 6px;font:700 10px system-ui;border:none;border-radius:5px;background:${bg};color:#fff;cursor:pointer`;
+          return b;
+        };
+        acts.appendChild(mk('→ P1', '#2563eb', () => assignSlot(sid, 'p1')));
+        acts.appendChild(mk('→ P2', '#dc2626', () => assignSlot(sid, 'p2')));
+        row.appendChild(acts);
+      }
+      lblSpecList.appendChild(row);
+    });
+  }
   if (net.role === 'host') {
     btnStartOnline.style.display = 'block';
-    btnStartOnline.disabled = !p2Id;
+    btnStartOnline.disabled = !(p1Id && p2Id);
     btnSwapSlot.style.display = 'none';
-    setNetStatus(p2Id ? 'Ready! Click START FIGHT when everyone has joined.' : `Room ${net.code} ready! Share code with friends.`);
+    setNetStatus((p1Id && p2Id) ? 'Ready! Click START FIGHT when everyone is set.' : `Room ${net.code} ready! Assign P1 & P2 or wait for friends.`);
   } else {
     btnStartOnline.style.display = 'none';
     btnSwapSlot.style.display = 'block';
-    if (net.role === 'guest') {
+    if (net.myId === p1Id || net.myId === p2Id) {
       btnSwapSlot.textContent = 'MOVE TO SPECTATE';
       btnSwapSlot.disabled = false;
-      setNetStatus('In Player 2 slot! Waiting for Host to press START FIGHT...');
+      setNetStatus(`In ${net.myId === p1Id ? 'Player 1' : 'Player 2'} slot! Waiting for Host to START...`);
     } else {
-      btnSwapSlot.textContent = p2Id ? 'P2 SLOT FULL (WATCHING)' : 'TAKE PLAYER 2 SLOT';
-      btnSwapSlot.disabled = !!p2Id;
-      setNetStatus('Spectating lobby! Waiting for Host to press START FIGHT...');
+      btnSwapSlot.textContent = !p2Id ? 'TAKE PLAYER 2 SLOT' : (!p1Id ? 'TAKE PLAYER 1 SLOT' : 'SLOTS FULL (WATCHING)');
+      btnSwapSlot.disabled = !!(p1Id && p2Id);
+      setNetStatus('Spectating lobby! Host can assign you or press START.');
     }
   }
 }
 
 function broadcastLobby() {
   if (net.role !== 'host') return;
-  net.hostChar = net.myChar;
-  const sArr = [...net.specs];
+  net.members.set(net.myId, net.myChar);
+  net.hostChar = net.members.get(net.p1Id) || net.myChar;
+  net.guestChar = net.members.get(net.p2Id) || (ROSTER[1] || ROSTER[0]);
+  const sArr = [...net.specs].map(id => [id, net.members.get(id) || ROSTER[0]]);
   net.specCount = sArr.length;
-  renderLobby(net.hostChar, net.peerId, net.guestChar, sArr);
-  netSend({ t: 'LOBBY', p1: net.hostChar, p2Id: net.peerId, p2: net.guestChar, specs: sArr }, true);
+  renderLobby(net.p1Id, net.hostChar, net.p2Id, net.guestChar, sArr);
+  netSend({ t: 'LOBBY', p1Id: net.p1Id, p1: net.hostChar, p2Id: net.p2Id, p2: net.guestChar, specs: sArr }, true);
 }
 
 function syncNetCharUI() {
@@ -873,7 +936,7 @@ function cycleNetChar(dir) {
   net.myChar = ROSTER[idx];
   syncNetCharUI();
   if (net.role === 'host' && netWait.style.display === 'block') broadcastLobby();
-  else if (net.role === 'guest' && netWait.style.display === 'block') netSend({ t: 'CHAR', char: net.myChar }, true);
+  else if (net.role !== 'host' && netWait.style.display === 'block') netSend({ t: 'CHAR', char: net.myChar }, true);
 }
 document.getElementById('btnNetPrev').onclick = () => cycleNetChar(-1);
 document.getElementById('btnNetNext').onclick = () => cycleNetChar(1);
@@ -894,7 +957,9 @@ function netClose(sendBye = true) {
   }
   net.sockets = []; net.primaryWs = null; net.pc = net.dc = null;
   net.role = null; net.connected = false; net.lobbyStarted = false; net.code = ''; net.peerId = ''; net.transport = 'RELAY';
+  net.p1Id = ''; net.p2Id = ''; net.members.clear();
   net.seenSeq.clear(); net.specs.clear(); net.specCount = 0;
+  net.remoteP1Inp = { left: false, right: false, up: false, down: false, block: false }; net.remoteP1Press = {};
   net.remoteInp = { left: false, right: false, up: false, down: false, block: false }; net.remotePress = {};
 }
 addEventListener('beforeunload', () => netClose(true));
@@ -980,57 +1045,50 @@ function netOnPacket(d, srcWs) {
   // Lobby handshake
   if (d.t === 'HELLO' && net.role === 'host') {
     if (srcWs && !net.primaryWs) net.primaryWs = srcWs;
+    net.members.set(d.sid, CHAR[d.char] ? d.char : ROSTER[0]);
     if (net.lobbyStarted) {
       net.specs.add(d.sid);
       net.specCount = net.specs.size;
-      netSend({ t: 'START', to: d.sid, p1: net.hostChar, p2: net.guestChar, p2Id: net.peerId, specs: net.specCount }, true);
+      netSend({ t: 'START', to: d.sid, p1: net.hostChar, p2: net.guestChar, p1Id: net.p1Id, p2Id: net.p2Id, specs: net.specCount }, true);
       return;
     }
-    if (!net.peerId && d.sid !== net.peerId) {
-      net.peerId = d.sid;
-      if (srcWs) net.primaryWs = srcWs;
-      net.guestChar = CHAR[d.char] ? d.char : (ROSTER[1] || ROSTER[0]);
-      net.specs.delete(d.sid);
-    } else if (d.sid !== net.peerId) {
-      net.specs.add(d.sid);
-    }
+    if (!net.p1Id) { net.p1Id = d.sid; net.specs.delete(d.sid); }
+    else if (!net.p2Id && d.sid !== net.p1Id) { net.p2Id = d.sid; net.specs.delete(d.sid); }
+    else if (d.sid !== net.p1Id && d.sid !== net.p2Id) { net.specs.add(d.sid); }
+    net.peerId = net.p2Id;
     broadcastLobby();
     return;
   }
-  if (d.t === 'CHAR' && net.role === 'host' && d.sid === net.peerId && !net.lobbyStarted) {
-    net.guestChar = CHAR[d.char] ? d.char : net.guestChar;
+  if (d.t === 'CHAR' && net.role === 'host' && !net.lobbyStarted) {
+    net.members.set(d.sid, CHAR[d.char] ? d.char : ROSTER[0]);
     broadcastLobby();
     return;
   }
   if (d.t === 'SLOT' && net.role === 'host' && !net.lobbyStarted) {
-    if (d.sid === net.peerId) {
-      net.peerId = '';
-      net.specs.add(d.sid);
-    } else if (!net.peerId) {
-      net.specs.delete(d.sid);
-      net.peerId = d.sid;
-      if (srcWs) net.primaryWs = srcWs;
-      net.guestChar = CHAR[d.char] ? d.char : (ROSTER[1] || ROSTER[0]);
-    }
-    broadcastLobby();
+    if (d.char) net.members.set(d.sid, CHAR[d.char] ? d.char : ROSTER[0]);
+    if (d.sid === net.p1Id || d.sid === net.p2Id) assignSlot(d.sid, 'spec');
+    else if (!net.p2Id) assignSlot(d.sid, 'p2');
+    else if (!net.p1Id) assignSlot(d.sid, 'p1');
     return;
   }
-  if (d.t === 'LOBBY' && (net.role === 'guest' || net.role === 'spectator') && !net.lobbyStarted) {
+  if (d.t === 'LOBBY' && net.role !== 'host' && !net.lobbyStarted) {
     clearInterval(net.joinTimer); clearTimeout(net.joinTimeout);
     netPick.style.display = 'none'; netWait.style.display = 'block';
     lblCode.textContent = net.code;
-    net.role = (d.p2Id === net.myId) ? 'guest' : 'spectator';
+    net.p1Id = d.p1Id || ''; net.p2Id = d.p2Id || '';
+    net.role = (net.myId === net.p1Id || net.myId === net.p2Id) ? 'guest' : 'spectator';
     net.hostChar = CHAR[d.p1] ? d.p1 : ROSTER[0];
     net.guestChar = CHAR[d.p2] ? d.p2 : (ROSTER[1] || ROSTER[0]);
     net.specCount = (d.specs || []).length;
-    renderLobby(net.hostChar, d.p2Id, net.guestChar, d.specs || []);
+    renderLobby(net.p1Id, net.hostChar, net.p2Id, net.guestChar, d.specs || []);
     return;
   }
-  if (d.t === 'START' && (net.role === 'guest' || net.role === 'spectator') && !net.lobbyStarted) {
+  if (d.t === 'START' && net.role !== 'host' && !net.lobbyStarted) {
     clearInterval(net.joinTimer); clearTimeout(net.joinTimeout);
     net.peerId = d.sid;
     if (srcWs) net.primaryWs = srcWs;
-    net.role = (d.p2Id === net.myId) ? 'guest' : 'spectator';
+    net.p1Id = d.p1Id || ''; net.p2Id = d.p2Id || '';
+    net.role = (net.myId === net.p1Id || net.myId === net.p2Id) ? 'guest' : 'spectator';
     net.hostChar = CHAR[d.p1] ? d.p1 : ROSTER[0];
     net.guestChar = CHAR[d.p2] ? d.p2 : (ROSTER[1] || ROSTER[0]);
     net.specCount = d.specs || 0;
@@ -1040,20 +1098,32 @@ function netOnPacket(d, srcWs) {
     netModal.classList.remove('open');
     if (net.role === 'guest' && (showTouch || matchMedia('(pointer:coarse)').matches)) goFullscreen();
     startMatch('online');
-    if (net.role === 'guest') startWebRTCUpgrade(false);
+    if (net.role === 'guest' && net.myId === net.p2Id) startWebRTCUpgrade(false);
     return;
   }
 
   if (d.t === 'BYE') {
     if (net.role === 'host') {
+      net.members.delete(d.sid);
       if (net.specs.has(d.sid)) { net.specs.delete(d.sid); net.specCount = net.specs.size; if (!net.lobbyStarted) broadcastLobby(); return; }
-      if (d.sid === net.peerId && !net.lobbyStarted) { net.peerId = ''; broadcastLobby(); return; }
+      if (!net.lobbyStarted && (d.sid === net.p1Id || d.sid === net.p2Id)) {
+        if (d.sid === net.p1Id) net.p1Id = '';
+        if (d.sid === net.p2Id) net.p2Id = '';
+        broadcastLobby(); return;
+      }
     }
-    if (net.peerId && d.sid !== net.peerId) return;
+    if (d.sid !== net.p1Id && d.sid !== net.p2Id && d.sid !== net.peerId) return;
     handleDisconnect(); return;
   }
 
-  if (net.peerId && d.sid !== net.peerId) return;
+  if (d.t === 'I' && net.role === 'host') {
+    if (d.sid === net.p1Id) { if (d.inp) net.remoteP1Inp = d.inp; if (d.press) Object.assign(net.remoteP1Press, d.press); }
+    else if (d.sid === net.p2Id) { if (d.inp) net.remoteInp = d.inp; if (d.press) Object.assign(net.remotePress, d.press); }
+    net.lastRxT = performance.now();
+    return;
+  }
+
+  if (net.peerId && d.sid !== net.peerId && d.sid !== net.p1Id && d.sid !== net.p2Id) return;
   net.lastRxT = performance.now();
 
   // WebRTC P2P signaling
@@ -1066,7 +1136,7 @@ function netOnPacket(d, srcWs) {
     return;
   }
   if (d.t === 'ANSWER' && net.role === 'host' && net.pc) {
-    net.pc.setRemoteDescription(new RTCIceCandidate ? new RTCSessionDescription(d.sdp) : d.sdp).catch(() => { });
+    net.pc.setRemoteDescription(new RTCSessionDescription(d.sdp)).catch(() => { });
     return;
   }
   if (d.t === 'ICE' && net.pc && d.c) {
@@ -1077,13 +1147,10 @@ function netOnPacket(d, srcWs) {
   if (d.t === 'P') { netSend({ t: 'Q', ts: d.ts }); return; }
   if (d.t === 'Q') { net.ping = Math.max(1, Math.round(performance.now() - d.ts)); return; }
   if (d.t === 'R' && net.role === 'host') { if (game.phase === 'matchEnd') { netSend({ t: 'RS' }, true); startMatch('online'); } return; }
-  if (d.t === 'RS' && (net.role === 'guest' || net.role === 'spectator')) { startMatch('online'); return; }
-  if (d.t === 'I' && net.role === 'host') {
-    if (d.inp) net.remoteInp = d.inp;
-    if (d.press) Object.assign(net.remotePress, d.press);
-  } else if (d.t === 'S' && (net.role === 'guest' || net.role === 'spectator')) {
+  if (d.t === 'RS' && net.role !== 'host') { startMatch('online'); return; }
+  if (d.t === 'S' && net.role !== 'host') {
     netApplyState(d);
-  } else if (d.t === 'E' && (net.role === 'guest' || net.role === 'spectator')) {
+  } else if (d.t === 'E' && net.role !== 'host') {
     netHandleEvent(d.e);
   }
 }
@@ -1153,6 +1220,7 @@ function hostRoom() {
   netClose(true);
   net.myChar = chosen;
   net.role = 'host';
+  net.p1Id = net.myId; net.p2Id = '';
   net.code = String(1000 + Math.floor(Math.random() * 9000));
   setNetStatus('Creating room...');
   connectRoomBrokers(net.code, () => {
@@ -1189,15 +1257,16 @@ function joinRoom() {
 
 btnSwapSlot.onclick = () => { if (net.role !== 'host') netSend({ t: 'SLOT', char: net.myChar }, true); };
 btnStartOnline.onclick = () => {
-  if (net.role !== 'host' || !net.peerId) return;
+  if (net.role !== 'host' || !net.p1Id || !net.p2Id) return;
+  net.peerId = net.p2Id !== net.myId ? net.p2Id : net.p1Id;
   net.lobbyStarted = true;
   net.connected = true;
   net.lastRxT = performance.now();
-  netSend({ t: 'START', p1: net.hostChar, p2: net.guestChar, p2Id: net.peerId, specs: net.specs.size }, true);
+  netSend({ t: 'START', p1: net.hostChar, p2: net.guestChar, p1Id: net.p1Id, p2Id: net.p2Id, specs: net.specs.size }, true);
   netModal.classList.remove('open');
-  if (showTouch || matchMedia('(pointer:coarse)').matches) goFullscreen();
+  if ((net.myId === net.p1Id || net.myId === net.p2Id) && (showTouch || matchMedia('(pointer:coarse)').matches)) goFullscreen();
   startMatch('online');
-  startWebRTCUpgrade(true);
+  if (net.p2Id !== net.myId) startWebRTCUpgrade(true);
 };
 
 document.getElementById('btnHost').onclick = hostRoom;
@@ -1296,11 +1365,11 @@ const KEYMAP = { ArrowLeft: 'left', KeyA: 'left', ArrowRight: 'right', KeyD: 'ri
 const KEYMAP_P1 = { KeyA: 'left', KeyD: 'right', KeyW: 'jump', KeyF: 'punch', KeyG: 'kick', KeyH: 'block', KeyS: 'block', KeyR: 'special', ShiftLeft: 'dash' };
 const KEYMAP_P2 = { ArrowLeft: 'left', ArrowRight: 'right', ArrowUp: 'jump', KeyJ: 'punch', KeyK: 'kick', KeyL: 'block', ArrowDown: 'block', KeyI: 'special', KeyU: 'special', ShiftRight: 'dash' };
 const uiHits = [];
-function myFighter() { return (game.mode === 'online' && net.role === 'guest') ? farabe : panda; }
+function myFighter() { return (game.mode === 'online' && net.myId === net.p2Id) ? farabe : panda; }
 const guestPress = {};
 function pushAction(a) {
   if (game.mode === 'online' && net.role === 'spectator') return;
-  if (game.mode === 'online' && net.role === 'guest') { guestPress[a] = true; return; }
+  if (game.mode === 'online' && net.role !== 'host') { guestPress[a] = true; return; }
   myFighter().press[a] = true;
 }
 
@@ -1485,19 +1554,33 @@ function applyPlayerInput() {
     return;
   }
   if (game.mode === 'online' && net.role === 'spectator') return;
-  if (game.mode === 'online' && net.role === 'guest') {
+  if (game.mode === 'online' && net.role !== 'host') {
     const inp = { left: !!held('left'), right: !!held('right'), up: !!held('up'), down: !!held('down'), block: !!held('block') };
     const pr = { ...guestPress }; for (const k in guestPress) delete guestPress[k];
     netSendInput(inp, pr);
     return;
   }
+  if (game.mode === 'online' && net.role === 'host') {
+    if (net.p1Id === net.myId) {
+      panda.inp.left = held('left'); panda.inp.right = held('right'); panda.inp.block = held('block');
+      panda.inp.up = !!held('up'); panda.inp.down = !!held('down');
+    } else {
+      panda.inp.left = !!net.remoteP1Inp.left; panda.inp.right = !!net.remoteP1Inp.right; panda.inp.block = !!net.remoteP1Inp.block;
+      panda.inp.up = !!net.remoteP1Inp.up; panda.inp.down = !!net.remoteP1Inp.down;
+      for (const k in net.remoteP1Press) { if (net.remoteP1Press[k]) panda.press[k] = true; delete net.remoteP1Press[k]; }
+    }
+    if (net.p2Id === net.myId) {
+      farabe.inp.left = held('left'); farabe.inp.right = held('right'); farabe.inp.block = held('block');
+      farabe.inp.up = !!held('up'); farabe.inp.down = !!held('down');
+    } else {
+      farabe.inp.left = !!net.remoteInp.left; farabe.inp.right = !!net.remoteInp.right; farabe.inp.block = !!net.remoteInp.block;
+      farabe.inp.up = !!net.remoteInp.up; farabe.inp.down = !!net.remoteInp.down;
+      for (const k in net.remotePress) { if (net.remotePress[k]) farabe.press[k] = true; delete net.remotePress[k]; }
+    }
+    return;
+  }
   panda.inp.left = held('left'); panda.inp.right = held('right'); panda.inp.block = held('block');
   panda.inp.up = !!held('up'); panda.inp.down = !!held('down');
-  if (game.mode === 'online' && net.role === 'host') {
-    farabe.inp.left = !!net.remoteInp.left; farabe.inp.right = !!net.remoteInp.right; farabe.inp.block = !!net.remoteInp.block;
-    farabe.inp.up = !!net.remoteInp.up; farabe.inp.down = !!net.remoteInp.down;
-    for (const k in net.remotePress) { if (net.remotePress[k]) farabe.press[k] = true; delete net.remotePress[k]; }
-  }
 }
 
 // ======================= LOOP =======================
@@ -1775,14 +1858,16 @@ function drawHUD(g) {
   if (game.mode === 'arcade') txt(g, 'SCORE ' + game.score, W / 2, 152, 20, '#4dffb8', 'center', '#000', 4);
   if (game.mode === 'online') {
     const specTxt = net.specCount > 0 ? ' · 👁 ' + net.specCount : '';
-    const roleTxt = net.role === 'spectator' ? '👁 SPECTATING ' + panda.name + ' VS ' + farabe.name : (net.transport + ' ' + (net.ping ? net.ping + 'ms' : 'LIVE') + ' · YOU = ' + myFighter().name + specTxt);
+    const isSpec = net.role === 'spectator' || (net.myId !== net.p1Id && net.myId !== net.p2Id);
+    const roleTxt = isSpec ? '👁 SPECTATING ' + panda.name + ' VS ' + farabe.name : (net.transport + ' ' + (net.ping ? net.ping + 'ms' : 'LIVE') + ' · YOU = ' + myFighter().name + specTxt);
     txt(g, roleTxt, W / 2, 152, 15, '#9ee7ff', 'center', '#000', 2);
   }
   uiBtn(g, W / 2 - 72, 102, 86, 26, showTouch ? 'PAD: ON' : 'PAD: OFF', showTouch ? 'rgba(47,168,255,.4)' : 'rgba(0,0,0,.6)', '#556', () => { showTouch = !showTouch; touchState(); }, 14);
   uiBtn(g, W / 2 + 20, 102, 52, 26, '⏸', 'rgba(0,0,0,.65)', '#ffd23f', () => { game.paused = !game.paused; }, 16);
 }
 function drawButtons(g) {
-  if (!showTouch || game.paused || (game.mode === 'online' && net.role === 'spectator') || game.phase === 'title' || game.phase === 'matchEnd' || game.phase === 'stageClear') return;
+  const isSpec = game.mode === 'online' && (net.role === 'spectator' || (net.myId !== net.p1Id && net.myId !== net.p2Id));
+  if (!showTouch || game.paused || isSpec || game.phase === 'title' || game.phase === 'matchEnd' || game.phase === 'stageClear') return;
   const mf = myFighter();
   for (const b of visibleBtns()) {
     const specReady = b.id === 'special' && mf.en >= 100;
