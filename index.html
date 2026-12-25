@@ -63,6 +63,7 @@
       <div class="netRow">
         <input class="netIn" id="inCode" type="tel" inputmode="numeric" maxlength="4" placeholder="CODE">
         <button class="netBtn gold" id="btnJoin">JOIN (P2)</button>
+        <button class="netBtn" id="btnSpec" style="background:#7c3aed;flex:0.85">WATCH</button>
       </div>
     </div>
     <div id="netWait" style="display:none">
@@ -725,7 +726,7 @@ function startRound() {
   game.banner = game.mode === 'survival' ? 'WAVE ' + game.wave : 'ROUND ' + game.round;
   game.sub = game.mode === 'online' ? 'ONLINE 2P VERSUS' : game.mode === 'local2p' ? 'LOCAL 2P VERSUS' : STAGES[game.stage - 1].name;
   SFX.beep();
-  game.aiLevel = 2;
+  game.aiLevel = game.mode === 'arcade' ? STAGES[game.stage - 1].ai : 2;
 }
 function ko(loser, winner) {
   if (game.phase !== 'fight') return;
@@ -817,7 +818,7 @@ const net = {
   topic: '', topicBytes: null, seq: 0, seenSeq: new Set(),
   role: null, code: '', connected: false, lastSend: 0, lastInpSend: 0, lastInpKey: '',
   ping: 0, lastPing: 0, lastRxT: 0, joinTimer: null, joinTimeout: null,
-  myChar: STATS.hero || ROSTER[0], hostChar: ROSTER[0], guestChar: ROSTER[1] || ROSTER[0],
+  myChar: STATS.hero || ROSTER[0], hostChar: ROSTER[0], guestChar: ROSTER[1] || ROSTER[0], specs: new Set(), specCount: 0,
   remoteInp: { left: false, right: false, up: false, down: false, block: false }, remotePress: {}
 };
 const netModal = document.getElementById('netModal');
@@ -858,7 +859,7 @@ function netClose(sendBye = true) {
   }
   net.sockets = []; net.primaryWs = null; net.pc = net.dc = null;
   net.role = null; net.connected = false; net.code = ''; net.peerId = ''; net.transport = 'RELAY';
-  net.seenSeq.clear();
+  net.seenSeq.clear(); net.specs.clear(); net.specCount = 0;
   net.remoteInp = { left: false, right: false, up: false, down: false, block: false }; net.remotePress = {};
 }
 addEventListener('beforeunload', () => netClose(true));
@@ -943,7 +944,10 @@ function netOnPacket(d, srcWs) {
 
   // Lobby handshake
   if (d.t === 'JOIN' && net.role === 'host') {
-    if (net.connected && net.peerId && net.peerId !== d.sid) return;
+    if (net.connected && net.peerId && net.peerId !== d.sid) {
+      netSend({ t: 'FULL', to: d.sid }, true);
+      return;
+    }
     net.peerId = d.sid;
     if (srcWs) net.primaryWs = srcWs;
     net.hostChar = net.myChar;
@@ -959,6 +963,17 @@ function netOnPacket(d, srcWs) {
     }
     return;
   }
+  if (d.t === 'SPEC' && net.role === 'host') {
+    net.specs.add(d.sid);
+    net.specCount = net.specs.size;
+    netSend({ t: 'WELCOME_SPEC', to: d.sid, hChar: net.hostChar || net.myChar, gChar: net.guestChar || (ROSTER[1] || ROSTER[0]), specs: net.specCount }, true);
+    return;
+  }
+  if (d.t === 'FULL' && net.role === 'guest' && !net.connected) {
+    clearInterval(net.joinTimer); clearTimeout(net.joinTimeout);
+    setNetStatus('Room full (2P playing)! Click WATCH to spectate live.', true);
+    return;
+  }
   if (d.t === 'WELCOME' && net.role === 'guest' && !net.connected) {
     net.peerId = d.sid;
     if (srcWs) net.primaryWs = srcWs;
@@ -971,6 +986,19 @@ function netOnPacket(d, srcWs) {
     if (showTouch || matchMedia('(pointer:coarse)').matches) goFullscreen();
     startMatch('online');
     startWebRTCUpgrade(false);
+    return;
+  }
+  if (d.t === 'WELCOME_SPEC' && net.role === 'spectator' && !net.connected) {
+    net.peerId = d.sid;
+    if (srcWs) net.primaryWs = srcWs;
+    clearInterval(net.joinTimer); clearTimeout(net.joinTimeout);
+    net.hostChar = CHAR[d.hChar] ? d.hChar : ROSTER[0];
+    net.guestChar = CHAR[d.gChar] ? d.gChar : (ROSTER[1] || ROSTER[0]);
+    net.specCount = d.specs || 1;
+    net.connected = true;
+    net.lastRxT = performance.now();
+    netModal.classList.remove('open');
+    startMatch('online');
     return;
   }
 
@@ -995,17 +1023,20 @@ function netOnPacket(d, srcWs) {
     return;
   }
 
-  if (d.t === 'BYE') { handleDisconnect(); return; }
+  if (d.t === 'BYE') {
+    if (net.role === 'host' && net.specs.has(d.sid)) { net.specs.delete(d.sid); net.specCount = net.specs.size; return; }
+    handleDisconnect(); return;
+  }
   if (d.t === 'P') { netSend({ t: 'Q', ts: d.ts }); return; }
   if (d.t === 'Q') { net.ping = Math.max(1, Math.round(performance.now() - d.ts)); return; }
   if (d.t === 'R' && net.role === 'host') { if (game.phase === 'matchEnd') { netSend({ t: 'RS' }, true); startMatch('online'); } return; }
-  if (d.t === 'RS' && net.role === 'guest') { startMatch('online'); return; }
+  if (d.t === 'RS' && (net.role === 'guest' || net.role === 'spectator')) { startMatch('online'); return; }
   if (d.t === 'I' && net.role === 'host') {
     if (d.inp) net.remoteInp = d.inp;
     if (d.press) Object.assign(net.remotePress, d.press);
-  } else if (d.t === 'S' && net.role === 'guest') {
+  } else if (d.t === 'S' && (net.role === 'guest' || net.role === 'spectator')) {
     netApplyState(d);
-  } else if (d.t === 'E' && net.role === 'guest') {
+  } else if (d.t === 'E' && (net.role === 'guest' || net.role === 'spectator')) {
     netHandleEvent(d.e);
   }
 }
@@ -1084,21 +1115,24 @@ function hostRoom() {
   }, () => setNetStatus('Could not reach online server. Check internet connection.', true));
 }
 
-function joinRoom() {
+function joinRoom(asSpectator = false) {
   const code = (inCode.value || '').trim();
   if (!/^\d{4}$/.test(code)) { setNetStatus('Enter a 4-digit Room Code', true); return; }
   const chosen = net.myChar;
   netClose(true);
   net.myChar = chosen;
-  net.role = 'guest'; net.code = code;
-  setNetStatus('Connecting to room ' + code + '...');
+  net.role = asSpectator ? 'spectator' : 'guest'; net.code = code;
+  setNetStatus((asSpectator ? 'Joining as spectator ' : 'Connecting to room ') + code + '...');
   connectRoomBrokers(code, () => {
     setNetStatus('Searching for Host in room ' + code + '...');
-    const sendJoin = () => { if (!net.connected && net.role === 'guest') netSend({ t: 'JOIN', char: net.myChar }, true); };
+    const sendJoin = () => {
+      if (!net.connected && (net.role === 'guest' || net.role === 'spectator'))
+        netSend({ t: asSpectator ? 'SPEC' : 'JOIN', char: net.myChar }, true);
+    };
     sendJoin();
     net.joinTimer = setInterval(sendJoin, 650);
     net.joinTimeout = setTimeout(() => {
-      if (!net.connected && net.role === 'guest') {
+      if (!net.connected && (net.role === 'guest' || net.role === 'spectator')) {
         clearInterval(net.joinTimer);
         setNetStatus('Room ' + code + ' not found. Make sure Player 1 created the room.', true);
       }
@@ -1107,8 +1141,9 @@ function joinRoom() {
 }
 
 document.getElementById('btnHost').onclick = hostRoom;
-document.getElementById('btnJoin').onclick = joinRoom;
-inCode.addEventListener('keydown', e => { if (e.key === 'Enter') { e.preventDefault(); joinRoom(); } });
+document.getElementById('btnJoin').onclick = () => joinRoom(false);
+document.getElementById('btnSpec').onclick = () => joinRoom(true);
+inCode.addEventListener('keydown', e => { if (e.key === 'Enter') { e.preventDefault(); joinRoom(false); } });
 document.getElementById('btnNetClose').onclick = () => { netClose(true); netModal.classList.remove('open'); };
 document.getElementById('btnCopyLink').onclick = () => {
   const url = location.origin + location.pathname + '?room=' + net.code;
@@ -1136,11 +1171,12 @@ function netSendState() {
   netSend({
     t: 'S', p: packFighter(panda), f: packFighter(farabe),
     pr: projectiles.map(p => [Math.round(p.x - W / 2), Math.round(p.z), Math.round(p.h), Math.round(p.vx), p.owner === panda ? 1 : 2, p.color, p.rad || 60]),
-    g: { phase: game.phase, stage: game.stage, round: game.round, timer: Math.ceil(game.timer), banner: game.banner, sub: game.sub, w: game.winner === panda ? 1 : game.winner === farabe ? 2 : 0 }
+    g: { phase: game.phase, stage: game.stage, round: game.round, timer: Math.ceil(game.timer), banner: game.banner, sub: game.sub, w: game.winner === panda ? 1 : game.winner === farabe ? 2 : 0, specs: net.specCount }
   });
 }
 function netApplyState(s) {
   const g = s.g;
+  if (typeof g.specs === 'number') net.specCount = g.specs;
   const snap = g.phase === 'intro' || g.round !== game.round;
   unpackFighter(panda, s.p, snap); unpackFighter(farabe, s.f, snap);
   projectiles.length = 0;
@@ -1204,6 +1240,7 @@ const uiHits = [];
 function myFighter() { return (game.mode === 'online' && net.role === 'guest') ? farabe : panda; }
 const guestPress = {};
 function pushAction(a) {
+  if (game.mode === 'online' && net.role === 'spectator') return;
   if (game.mode === 'online' && net.role === 'guest') { guestPress[a] = true; return; }
   myFighter().press[a] = true;
 }
@@ -1372,6 +1409,7 @@ function onTapScreen() {
   if (game.phase === 'matchEnd') {
     if (game.mode === 'online') {
       if (!net.connected) { game.phase = 'title'; return; }
+      if (net.role === 'spectator') return;
       if (net.role === 'guest') { netSend({ t: 'R' }, true); game.sub = 'REMATCH REQUESTED...'; return; }
       netSend({ t: 'RS' }, true); startMatch('online'); return;
     }
@@ -1387,6 +1425,7 @@ function applyPlayerInput() {
     farabe.inp.left = !!keys2.left; farabe.inp.right = !!keys2.right; farabe.inp.block = !!keys2.block;
     return;
   }
+  if (game.mode === 'online' && net.role === 'spectator') return;
   if (game.mode === 'online' && net.role === 'guest') {
     const inp = { left: !!held('left'), right: !!held('right'), up: !!held('up'), down: !!held('down'), block: !!held('block') };
     const pr = { ...guestPress }; for (const k in guestPress) delete guestPress[k];
@@ -1449,8 +1488,8 @@ function update(dt) {
     if (net.lastRxT > 0 && now - net.lastRxT > 10000) { handleDisconnect(); return; }
   }
 
-  if (game.mode === 'online' && net.role === 'guest') {
-    applyPlayerInput();
+  if (game.mode === 'online' && (net.role === 'guest' || net.role === 'spectator')) {
+    if (net.role === 'guest') applyPlayerInput();
     for (const f of [panda, farabe]) {
       if (Math.abs(f.tx - f.x) > 350) f.x = f.tx;
       const k = Math.min(1, dt * 18);
@@ -1637,11 +1676,19 @@ function drawBar(g, f, x, w, flip) {
   drawFace(g, f.key, fx, y + h + 8, 64, f.color);
   const nx = flip ? x + w - 78 : x + 78;
   txt(g, f.name, nx, y + h + 26, 28, '#fff', flip ? 'right' : 'left');
-  const ey = y + h + 48, ew = w * .55, ex = flip ? x + w - 78 - ew : x + 78;
-  g.fillStyle = 'rgba(0,0,0,.7)'; g.fillRect(ex - 2, ey - 2, ew + 4, 14);
-  const full = f.en >= 100, ewv = ew * f.en / 100;
-  g.fillStyle = full ? `hsl(${(performance.now() / 4) % 360},100%,60%)` : '#b34dff'; g.fillRect(flip ? ex + ew - ewv : ex, ey, ewv, 10);
-  if (full) txt(g, f.hasAbility('mega') ? 'MEGA READY!' : 'SPECIAL READY!', flip ? ex : ex + ew, ey + 28, 18, '#fff', flip ? 'left' : 'right');
+  const ey = y + h + 48, ew = w * .58, ex = flip ? x + w - 78 - ew : x + 78;
+  const pct = Math.min(100, Math.floor(f.en));
+  g.fillStyle = 'rgba(0,0,0,.78)'; g.fillRect(ex - 2, ey - 2, ew + 4, 18);
+  const full = pct >= 100, ewv = ew * pct / 100;
+  g.fillStyle = full ? `hsl(${(performance.now() / 4) % 360},100%,60%)` : '#9333ea';
+  g.fillRect(flip ? ex + ew - ewv : ex, ey, ewv, 14);
+  if (full) {
+    g.save(); g.strokeStyle = '#ffd23f'; g.lineWidth = 2; g.strokeRect(ex - 2, ey - 2, ew + 4, 18); g.restore();
+    const hint = (f === myFighter() && !f.ai && net.role !== 'spectator') ? (showTouch ? '⚡ TAP SPECIAL!' : '⚡ PRESS [I]!') : (f.hasAbility('mega') ? 'MEGA READY!' : 'SPECIAL READY!');
+    txt(g, hint, flip ? ex : ex + ew, ey + 30, 15, '#ffd23f', flip ? 'left' : 'right', '#000', 2);
+  } else {
+    txt(g, '⚡ SPECIAL ' + pct + '%', flip ? ex + ew : ex, ey + 30, 12, '#cbb6ff', flip ? 'right' : 'left', '#000', 2);
+  }
   for (let i = 0; i < 2; i++) {
     const cx = flip ? x + w - 300 - i * 30 : x + 300 + i * 30;
     g.beginPath(); g.arc(cx, y + h + 26, 10, 0, Math.PI * 2); g.fillStyle = i < f.wins ? '#ffd23f' : 'rgba(255,255,255,.2)'; g.fill();
@@ -1667,22 +1714,31 @@ function drawHUD(g) {
   const tag = game.mode === 'survival' ? 'WAVE ' + game.wave : game.mode === 'online' ? 'ONLINE 2P' : game.mode === 'local2p' ? 'LOCAL 2P' : 'STG ' + game.stage + '/5';
   txt(g, tag, W / 2, 87, 15, '#ffd23f', 'center', '#000', 3);
   if (game.mode === 'arcade') txt(g, 'SCORE ' + game.score, W / 2, 152, 20, '#4dffb8', 'center', '#000', 4);
-  if (game.mode === 'online') txt(g, net.transport + ' ' + (net.ping ? net.ping + 'ms' : 'LIVE') + ' · YOU = ' + myFighter().name, W / 2, 152, 17, '#9ee7ff', 'center', '#000', 4);
+  if (game.mode === 'online') {
+    const specTxt = net.specCount > 0 ? ' · 👁 ' + net.specCount : '';
+    const roleTxt = net.role === 'spectator' ? '👁 SPECTATING ' + panda.name + ' VS ' + farabe.name : (net.transport + ' ' + (net.ping ? net.ping + 'ms' : 'LIVE') + ' · YOU = ' + myFighter().name + specTxt);
+    txt(g, roleTxt, W / 2, 152, 15, '#9ee7ff', 'center', '#000', 2);
+  }
   uiBtn(g, W / 2 - 72, 102, 86, 26, showTouch ? 'PAD: ON' : 'PAD: OFF', showTouch ? 'rgba(47,168,255,.4)' : 'rgba(0,0,0,.6)', '#556', () => { showTouch = !showTouch; touchState(); }, 14);
   uiBtn(g, W / 2 + 20, 102, 52, 26, '⏸', 'rgba(0,0,0,.65)', '#ffd23f', () => { game.paused = !game.paused; }, 16);
 }
 function drawButtons(g) {
-  if (!showTouch || game.paused || game.phase === 'title' || game.phase === 'matchEnd' || game.phase === 'stageClear') return;
+  if (!showTouch || game.paused || (game.mode === 'online' && net.role === 'spectator') || game.phase === 'title' || game.phase === 'matchEnd' || game.phase === 'stageClear') return;
   const mf = myFighter();
   for (const b of visibleBtns()) {
-    if (b.id === 'special' && mf.en < 100) g.globalAlpha = .35;
+    const specReady = b.id === 'special' && mf.en >= 100;
+    if (b.id === 'special' && !specReady) g.globalAlpha = .4;
     else if (b.id === 'dash' && mf.dashCd > 0) g.globalAlpha = .35;
-    else g.globalAlpha = b.down ? .85 : .55;
+    else g.globalAlpha = b.down ? .9 : (specReady ? .95 : .6);
+    g.save();
     g.beginPath(); g.arc(b.x, b.y, b.r, 0, Math.PI * 2);
-    g.fillStyle = b.down ? (b.c || '#fff') : 'rgba(20,25,40,.75)'; g.fill();
-    g.lineWidth = 4; g.strokeStyle = b.c || '#fff'; g.stroke();
+    g.fillStyle = b.down ? (b.c || '#fff') : (specReady ? 'rgba(147,51,234,.65)' : 'rgba(20,25,40,.75)'); g.fill();
+    g.lineWidth = specReady ? 5 : 4; g.strokeStyle = specReady ? '#ffd23f' : (b.c || '#fff');
+    if (specReady) { g.shadowColor = '#ffd23f'; g.shadowBlur = 18 + Math.sin(performance.now() / 120) * 8; }
+    g.stroke(); g.restore();
     g.globalAlpha = 1;
-    txt(g, b.label, b.x, b.y + 2, b.label.length > 2 ? 19 : 40, '#fff', 'center', '#000', 4);
+    const lbl = b.id === 'special' ? (specReady ? '⚡ READY!' : Math.floor(mf.en) + '%') : b.label;
+    txt(g, lbl, b.x, b.y + 2, lbl.length > 2 ? 17 : 36, specReady ? '#ffd23f' : '#fff', 'center', '#000', 2);
   }
 }
 function drawTitle(g) {
@@ -1756,13 +1812,16 @@ function drawFace(g, key, x, y, size, color) {
   g.beginPath(); g.roundRect ? g.roundRect(x, y, size, size, size * .18) : g.rect(x, y, size, size); g.stroke(); g.restore();
 }
 let pickSlot = 'hero';
-function openSelect(mode, stage) { game.pending = { mode, stage }; pickSlot = 'hero'; game.phase = 'select'; }
+function openSelect(mode, stage) { game.pending = { mode, stage }; game.stage = stage; pickSlot = 'hero'; game.phase = 'select'; }
 function confirmSelect() { const p = game.pending || { mode: 'arcade', stage: 1 }; startMatch(p.mode, p.stage); }
 function drawSelect(g) {
-  drawBG(g); g.fillStyle = 'rgba(4,7,16,.78)'; g.fillRect(-700, -400, W + 1400, H + 800);
   const p = game.pending || { mode: 'arcade', stage: 1 };
-  txt(g, 'SELECT FIGHTERS', W / 2, 46, 50, '#ffd23f', 'center', '#000', 8);
-  txt(g, STAGES[p.stage - 1].name, W / 2, 86, 18, '#9eb4e8', 'center', '#000', 4);
+  game.stage = p.stage;
+  drawBG(g); g.fillStyle = 'rgba(4,7,16,.78)'; g.fillRect(-700, -400, W + 1400, H + 800);
+  txt(g, 'SELECT FIGHTERS', W / 2, 42, 48, '#ffd23f', 'center', '#000', 8);
+  uiBtn(g, W / 2 - 190, 70, 36, 30, '◀', 'rgba(20,28,48,.9)', '#9eb4e8', () => { p.stage = ((p.stage - 2 + STAGES.length) % STAGES.length) + 1; }, 16);
+  txt(g, STAGES[p.stage - 1].name, W / 2, 85, 16, '#9eb4e8', 'center', '#000', 2);
+  uiBtn(g, W / 2 + 154, 70, 36, 30, '▶', 'rgba(20,28,48,.9)', '#9eb4e8', () => { p.stage = (p.stage % STAGES.length) + 1; }, 16);
   const hero = STATS.hero, foe = STATS.opp;
   const t = performance.now() / 1000;
   const side = (x, key, label, flip, active) => {
