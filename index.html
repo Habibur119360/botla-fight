@@ -1580,8 +1580,25 @@ function drawBG(g) {
   g.restore();
 }
 function txt(g, s, x, y, size, color = '#fff', align = 'center', stroke = '#000', lw = 0) {
-  g.font = `900 ${size}px Impact, 'Arial Black', system-ui, sans-serif`; g.textAlign = align; g.textBaseline = 'middle';
-  g.lineJoin = 'round'; g.lineWidth = lw || size / 7; g.strokeStyle = stroke; g.strokeText(s, x, y); g.fillStyle = color; g.fillText(s, x, y);
+  const small = size < 38;
+  g.save();
+  g.font = small
+    ? `800 ${size}px 'Segoe UI', system-ui, -apple-system, sans-serif`
+    : `900 ${size}px Impact, 'Arial Black', system-ui, sans-serif`;
+  g.textAlign = align; g.textBaseline = 'middle';
+  g.lineJoin = 'round'; g.miterLimit = 2;
+  const rx = Math.round(x), ry = Math.round(y);
+  if (small) {
+    g.lineWidth = lw ? Math.min(lw, 2.5) : Math.max(1.5, size * .12);
+    g.strokeStyle = stroke;
+    g.strokeText(s, rx, ry);
+  } else {
+    g.lineWidth = lw || size / 7;
+    g.strokeStyle = stroke;
+    g.strokeText(s, rx, ry);
+  }
+  g.fillStyle = color; g.fillText(s, rx, ry);
+  g.restore();
 }
 function drawBar(g, f, x, w, flip) {
   const y = 28, h = 34, sk = flip ? -.25 : .25;
@@ -1746,10 +1763,10 @@ function drawSelect(g) {
     if (s) { const k = 380 / (s.bottom - s.top); g.save(); g.translate(x + pw / 2, py + 435 + Math.sin(t * 2 + x) * 3); g.scale((flip ? -1 : 1) * k, k); g.translate(-s.cx, -s.bottom); g.drawImage(s.img, 0, 0); g.restore(); }
     g.fillStyle = 'rgba(0,0,0,.58)'; g.fillRect(x + 8, py + 450, pw - 16, 102);
     drawFace(g, key, x + 16, py + 461, 80, C.color);
-    txt(g, C.name, x + 106, py + 478, 30, '#fff', 'left');
-    txt(g, C.title, x + 106, py + 506, 13, C.color, 'left', '#000', 3);
-    txt(g, '⚡ ' + C.spec, x + 106, py + 526, 11, '#ffd23f', 'left', '#000', 3);
-    txt(g, '★ ' + C.perk, x + 106, py + 544, 11, '#4dffb8', 'left', '#000', 3);
+    txt(g, C.name, x + 104, py + 474, 24, '#fff', 'left', '#000', 2);
+    txt(g, C.title, x + 104, py + 500, 13, C.color, 'left', '#000', 2);
+    txt(g, '⚡ ' + C.spec, x + 104, py + 522, 12, '#ffd23f', 'left', '#000', 2);
+    txt(g, '★ ' + C.perk, x + 104, py + 542, 12, '#4dffb8', 'left', '#000', 2);
   };
   side(26, hero, 'PLAYER 1 (YOU)', false, pickSlot === 'hero');
   side(W - 316, foe, 'OPPONENT', true, pickSlot === 'opp');
@@ -1778,15 +1795,15 @@ function drawSelect(g) {
     if (sel) { g.shadowColor = C.color; g.shadowBlur = 18; }
     g.stroke(); g.restore();
     if (rows > 1) {
-      const fs = Math.min(72, cw * .36);
-      drawFace(g, key, x + 12, cy + 16, fs, C.color);
-      const tx2 = x + fs + 22, bw = Math.max(24, cw - fs - 36);
-      txt(g, C.name, tx2, cy + 28, Math.min(20, cw * .11), '#fff', 'left', '#000', 4);
-      txt(g, C.title, tx2, cy + 48, 11, C.color, 'left', '#000', 3);
+      const fs = Math.min(68, cw * .36);
+      drawFace(g, key, x + 10, cy + 18, fs, C.color);
+      const tx2 = x + fs + 18, bw = Math.max(24, cw - fs - 30);
+      txt(g, C.name, tx2, cy + 28, Math.min(16, cw * .10), '#fff', 'left', '#000', 2);
+      txt(g, C.title, tx2, cy + 48, 11, C.color, 'left', '#000', 2);
       ['PWR', 'SPD', 'DEF'].forEach((lb, j) => {
-        const by = cy + 70 + j * 20;
-        g.fillStyle = 'rgba(255,255,255,.14)'; g.fillRect(tx2, by - 4, bw, 8);
-        g.fillStyle = C.color; g.fillRect(tx2, by - 4, bw * C.bars[j] / 10, 8);
+        const by = cy + 72 + j * 19;
+        g.fillStyle = 'rgba(255,255,255,.14)'; g.fillRect(tx2, by - 4, bw, 7);
+        g.fillStyle = C.color; g.fillRect(tx2, by - 4, bw * C.bars[j] / 10, 7);
       });
     } else {
       const fs = Math.min(110, cw * .48);
