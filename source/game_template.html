@@ -19,25 +19,30 @@
   #rotate div{font-size:64px;animation:rot 1.6s infinite ease-in-out}
   @keyframes rot{0%,30%{transform:rotate(0)}60%,100%{transform:rotate(90deg)}}
   @media (orientation:portrait) and (pointer:coarse){#rotate{display:flex}}
-  #netModal{position:fixed;inset:0;display:none;align-items:center;justify-content:center;background:rgba(5,7,15,.88);
-    backdrop-filter:blur(6px);z-index:20;font-family:system-ui,-apple-system,sans-serif;color:#fff;padding:16px}
+  #netModal{position:fixed;inset:0;display:none;align-items:center;justify-content:center;background:radial-gradient(circle at 50% 35%,rgba(22,42,88,.65),rgba(4,6,14,.94));
+    backdrop-filter:blur(10px);z-index:20;font-family:'Segoe UI',system-ui,-apple-system,sans-serif;color:#fff;padding:14px}
   #netModal.open{display:flex}
-  .netBox{width:min(440px,94vw);background:#101628;border:2px solid #2fa8ff;border-radius:16px;padding:22px;
-    box-shadow:0 16px 50px rgba(0,0,0,.7);text-align:center}
-  .netBox h2{margin:0 0 6px;font-size:24px;color:#ffd23f;letter-spacing:1px}
-  .netBox p{margin:0 0 16px;font-size:13px;color:#b8c4e0}
-  .netRow{display:flex;gap:10px;justify-content:center;margin:10px 0}
-  .netBtn{flex:1;padding:12px 14px;border:none;border-radius:10px;font:700 15px system-ui,sans-serif;cursor:pointer;color:#fff;background:#2fa8ff}
-  .netBtn.gold{background:#ff9e1a;color:#111}
-  .netBtn.red{background:#ff2b3d}
-  .netBtn.gray{background:#2a344d}
-  .netBtn:disabled{opacity:.5;cursor:not-allowed}
-  .netCode{font:900 38px/1.2 monospace;letter-spacing:8px;color:#4dffb8;background:#070b16;border:2px dashed #4dffb8;
-    border-radius:12px;padding:10px;margin:12px 0;user-select:text;-webkit-user-select:text}
-  .netIn{width:140px;padding:10px;border-radius:10px;border:2px solid #3c4a6b;background:#070b16;color:#fff;
-    font:900 24px monospace;text-align:center;letter-spacing:4px;outline:none}
-  .netIn:focus{border-color:#2fa8ff}
-  .netStatus{min-height:20px;font-size:13px;color:#ffd23f;margin-top:8px}
+  .netBox{width:min(490px,95vw);max-height:94dvh;overflow-y:auto;background:linear-gradient(180deg,#121a33 0%,#090e1d 100%);
+    border:1.5px solid rgba(56,189,248,.45);border-radius:18px;padding:18px 20px;
+    box-shadow:0 24px 64px rgba(0,0,0,.8),inset 0 1px 0 rgba(255,255,255,.08);text-align:center}
+  .netBox h2{margin:0;font-size:22px;font-weight:900;background:linear-gradient(90deg,#38bdf8,#ffd23f);-webkit-background-clip:text;-webkit-text-fill-color:transparent;letter-spacing:1.2px}
+  .netBox p{margin:4px 0 12px;font-size:12px;color:#94a3b8}
+  .netCard{background:rgba(6,10,22,.78);border:1px solid rgba(148,163,184,.18);border-radius:12px;padding:9px 11px;margin-bottom:10px}
+  .netRow{display:flex;gap:8px;justify-content:center;align-items:center;margin:8px 0}
+  .netBtn{flex:1;padding:11px 14px;border:none;border-radius:10px;font:800 14px 'Segoe UI',system-ui,sans-serif;cursor:pointer;color:#fff;
+    background:linear-gradient(135deg,#2563eb,#0ea5e9);box-shadow:0 4px 14px rgba(14,165,233,.28);transition:transform .08s,opacity .15s}
+  .netBtn:active{transform:scale(.97)}
+  .netBtn.gold{background:linear-gradient(135deg,#f59e0b,#f97316);color:#0b0f19;box-shadow:0 4px 14px rgba(245,158,11,.28)}
+  .netBtn.green{background:linear-gradient(135deg,#16a34a,#10b981);box-shadow:0 4px 14px rgba(16,185,129,.3)}
+  .netBtn.purple{background:linear-gradient(135deg,#7c3aed,#a855f7)}
+  .netBtn.gray{background:#1e293b;border:1px solid #334155;box-shadow:none}
+  .netBtn.seg{padding:8px 10px;font-size:12px;background:#0f172a;border:1px solid #334155;box-shadow:none;color:#94a3b8}
+  .netBtn.seg.active{background:linear-gradient(135deg,#0284c7,#2563eb);border-color:#38bdf8;color:#fff;box-shadow:0 0 12px rgba(56,189,248,.3)}
+  .netBtn:disabled{opacity:.42;cursor:not-allowed;transform:none}
+  .netIn{width:130px;padding:10px;border-radius:10px;border:1.5px solid #334155;background:#060a16;color:#4dffb8;
+    font:900 22px monospace;text-align:center;letter-spacing:5px;outline:none}
+  .netIn:focus{border-color:#38bdf8;box-shadow:0 0 0 3px rgba(56,189,248,.18)}
+  .netStatus{min-height:18px;font-size:12px;font-weight:600;color:#ffd23f;margin-top:6px}
 </style>
 </head>
 <body>
@@ -45,53 +50,72 @@
 <div id="rotate"><div>📱</div><p>Phone ta ghuriye LANDSCAPE koro<br><small>Rotate your phone</small></p></div>
 <div id="netModal">
   <div class="netBox">
-    <h2>ONLINE 2P VERSUS</h2>
-    <p>Play live against a friend on any Wi-Fi or Mobile Data (4G/5G)</p>
-    <div class="netRow" style="align-items:center;background:#070b16;border:1px solid #283454;border-radius:10px;padding:7px 10px;margin-bottom:12px">
-      <span style="font-size:12px;color:#9eb4e8;font-weight:700">FIGHTER:</span>
-      <button class="netBtn gray" id="btnNetPrev" style="flex:0 0 38px;padding:6px 0">◀</button>
-      <div id="lblNetChar" style="flex:1;font:900 17px system-ui,sans-serif;color:#2fa8ff;letter-spacing:1px">PANDA</div>
-      <button class="netBtn gray" id="btnNetNext" style="flex:0 0 38px;padding:6px 0">▶</button>
+    <h2>ONLINE ARENA · 1V1 &amp; SPECTATE</h2>
+    <p>Create a room or join with a 4-digit code across Wi-Fi &amp; Mobile Data</p>
+    <div class="netCard" style="display:flex;align-items:center;gap:8px;padding:7px 10px">
+      <span style="font-size:11px;color:#94a3b8;font-weight:800;letter-spacing:.5px">YOUR FIGHTER</span>
+      <button class="netBtn gray" id="btnNetPrev" style="flex:0 0 34px;padding:6px 0">◀</button>
+      <div id="lblNetChar" style="flex:1;font:900 16px 'Segoe UI',system-ui,sans-serif;color:#38bdf8;letter-spacing:1px">PANDA</div>
+      <button class="netBtn gray" id="btnNetNext" style="flex:0 0 34px;padding:6px 0">▶</button>
     </div>
     <div id="netPick">
+      <div class="netCard" style="padding:8px 10px">
+        <div style="font-size:11px;color:#94a3b8;font-weight:800;margin-bottom:6px;letter-spacing:.5px">MATCH ROUNDS (HOST)</div>
+        <div class="netRow" style="margin:0">
+          <button class="netBtn seg active" id="btnR5">5 ROUNDS (First to 3)</button>
+          <button class="netBtn seg" id="btnR9">9 ROUNDS (First to 5)</button>
+        </div>
+      </div>
       <div class="netRow">
         <button class="netBtn" id="btnHost">CREATE ROOM (HOST)</button>
       </div>
-      <div style="margin:12px 0;font-size:12px;color:#7e8cb0">— OR JOIN A FRIEND'S ROOM —</div>
+      <div style="margin:10px 0 6px;font-size:11px;color:#64748b;font-weight:700">— OR JOIN WITH ROOM CODE —</div>
       <div class="netRow">
         <input class="netIn" id="inCode" type="tel" inputmode="numeric" maxlength="4" placeholder="CODE">
         <button class="netBtn gold" id="btnJoin">JOIN ROOM</button>
       </div>
     </div>
     <div id="netWait" style="display:none">
-      <div style="display:flex;align-items:center;justify-content:space-between;gap:8px;margin-bottom:8px">
-        <span style="font-size:12px;color:#b8c4e0">ROOM CODE: <b id="lblCode" style="font-size:20px;color:#4dffb8;letter-spacing:3px">----</b></span>
-        <button class="netBtn gold" id="btnCopyLink" style="flex:0 0 auto;padding:6px 10px;font-size:12px">COPY LINK</button>
-      </div>
-      <div style="display:grid;grid-template-columns:1fr 1fr;gap:8px;margin:8px 0">
-        <div id="slotP1" style="background:#070b16;border:2px solid #2fa8ff;border-radius:10px;padding:8px">
-          <div style="font-size:11px;color:#2fa8ff;font-weight:800">PLAYER 1</div>
-          <div id="lblSlotP1" style="font:900 15px system-ui;color:#fff;margin-top:3px">PANDA</div>
-          <button id="btnDropP1" style="display:none;margin-top:6px;padding:3px 8px;font:700 11px system-ui;border:none;border-radius:6px;background:#334155;color:#fff;cursor:pointer">→ Spectate</button>
+      <div class="netCard" style="display:flex;align-items:center;justify-content:space-between;gap:8px;padding:8px 12px">
+        <div style="text-align:left">
+          <div style="font-size:10px;color:#94a3b8;font-weight:800">ROOM CODE</div>
+          <div id="lblCode" style="font:900 24px monospace;color:#4dffb8;letter-spacing:4px;line-height:1.1">----</div>
         </div>
-        <div id="slotP2" style="background:#070b16;border:2px solid #ff2b3d;border-radius:10px;padding:8px">
-          <div style="font-size:11px;color:#ff2b3d;font-weight:800">PLAYER 2</div>
-          <div id="lblSlotP2" style="font:900 15px system-ui;color:#7e8cb0;margin-top:3px">Waiting...</div>
-          <button id="btnDropP2" style="display:none;margin-top:6px;padding:3px 8px;font:700 11px system-ui;border:none;border-radius:6px;background:#334155;color:#fff;cursor:pointer">→ Spectate</button>
+        <div style="text-align:center">
+          <div style="font-size:10px;color:#94a3b8;font-weight:800">FORMAT</div>
+          <div id="lblRoundBadge" style="font:800 13px 'Segoe UI',system-ui;color:#ffd23f;margin-top:2px">5 ROUNDS</div>
+        </div>
+        <button class="netBtn gold" id="btnCopyLink" style="flex:0 0 auto;padding:8px 12px;font-size:12px">COPY LINK</button>
+      </div>
+      <div id="hostRoundRow" class="netRow" style="display:none;margin:6px 0">
+        <button class="netBtn seg active" id="btnLobR5">5 ROUNDS</button>
+        <button class="netBtn seg" id="btnLobR9">9 ROUNDS</button>
+      </div>
+      <div style="display:grid;grid-template-columns:1fr auto 1fr;align-items:stretch;gap:8px;margin:8px 0">
+        <div id="slotP1" style="background:rgba(6,10,22,.85);border:1.5px solid #38bdf8;border-radius:12px;padding:9px 8px">
+          <div style="font-size:10px;color:#38bdf8;font-weight:800;letter-spacing:.6px">PLAYER 1</div>
+          <div id="lblSlotP1" style="font:900 15px 'Segoe UI',system-ui;color:#fff;margin-top:4px">PANDA</div>
+          <button id="btnDropP1" style="display:none;margin-top:6px;padding:3px 9px;font:700 11px system-ui;border:none;border-radius:6px;background:#334155;color:#fff;cursor:pointer">→ Spectate</button>
+        </div>
+        <div style="display:flex;align-items:center;font:900 15px 'Segoe UI',system-ui;color:#ffd23f">VS</div>
+        <div id="slotP2" style="background:rgba(6,10,22,.85);border:1.5px solid #ff2b3d;border-radius:12px;padding:9px 8px">
+          <div style="font-size:10px;color:#ff2b3d;font-weight:800;letter-spacing:.6px">PLAYER 2</div>
+          <div id="lblSlotP2" style="font:900 15px 'Segoe UI',system-ui;color:#64748b;margin-top:4px">Waiting...</div>
+          <button id="btnDropP2" style="display:none;margin-top:6px;padding:3px 9px;font:700 11px system-ui;border:none;border-radius:6px;background:#334155;color:#fff;cursor:pointer">→ Spectate</button>
         </div>
       </div>
-      <div style="background:#070b16;border:1px solid #283454;border-radius:10px;padding:8px;margin:8px 0;text-align:left">
-        <div id="lblSpecHdr" style="font-size:11px;color:#c084fc;font-weight:800">👁 SPECTATORS (0) — Unlimited</div>
-        <div id="lblSpecList" style="font-size:12px;color:#b8c4e0;margin-top:6px;max-height:84px;overflow-y:auto;display:flex;flex-direction:column;gap:4px">No spectators yet</div>
+      <div class="netCard" style="text-align:left;padding:8px 10px">
+        <div id="lblSpecHdr" style="font-size:11px;color:#c084fc;font-weight:800;letter-spacing:.4px">👁 SPECTATORS (0) — Unlimited</div>
+        <div id="lblSpecList" style="font-size:12px;color:#cbd5e1;margin-top:6px;max-height:84px;overflow-y:auto;display:flex;flex-direction:column;gap:4px">No spectators yet</div>
       </div>
       <div class="netRow" id="netLobbyActs">
-        <button class="netBtn" id="btnSwapSlot" style="display:none;background:#7c3aed">SWITCH P2 / SPECTATE</button>
-        <button class="netBtn" id="btnStartOnline" style="display:none;background:#16a34a">START FIGHT ▶</button>
+        <button class="netBtn purple" id="btnSwapSlot" style="display:none">SWITCH P2 / SPECTATE</button>
+        <button class="netBtn green" id="btnStartOnline" style="display:none">START FIGHT ▶</button>
       </div>
     </div>
     <div class="netStatus" id="netStatus"></div>
-    <div class="netRow" style="margin-top:14px">
-      <button class="netBtn gray" id="btnNetClose">BACK TO MENU</button>
+    <div class="netRow" style="margin-top:10px;margin-bottom:0">
+      <button class="netBtn gray" id="btnNetClose" style="padding:9px 14px;font-size:13px">BACK TO MENU</button>
     </div>
   </div>
 </div>
@@ -802,7 +826,7 @@ const net = {
   role: null, code: '', connected: false, lastSend: 0, lastInpSend: 0, lastInpKey: '',
   ping: 0, lastPing: 0, lastRxT: 0, joinTimer: null, joinTimeout: null, lobbyStarted: false,
   myChar: STATS.hero || ROSTER[0], hostChar: ROSTER[0], guestChar: ROSTER[1] || ROSTER[0],
-  p1Id: '', p2Id: '', members: new Map(), specs: new Set(), specCount: 0,
+  p1Id: '', p2Id: '', members: new Map(), specs: new Set(), specCount: 0, rounds: 5,
   remoteP1Inp: { left: false, right: false, up: false, down: false, block: false }, remoteP1Press: {},
   remoteInp: { left: false, right: false, up: false, down: false, block: false }, remotePress: {}
 };
@@ -821,6 +845,22 @@ const lblSpecHdr = document.getElementById('lblSpecHdr');
 const lblSpecList = document.getElementById('lblSpecList');
 const btnSwapSlot = document.getElementById('btnSwapSlot');
 const btnStartOnline = document.getElementById('btnStartOnline');
+const lblRoundBadge = document.getElementById('lblRoundBadge');
+const hostRoundRow = document.getElementById('hostRoundRow');
+const btnR5 = document.getElementById('btnR5'), btnR9 = document.getElementById('btnR9');
+const btnLobR5 = document.getElementById('btnLobR5'), btnLobR9 = document.getElementById('btnLobR9');
+
+function setNetRounds(n) {
+  net.rounds = n === 9 ? 9 : 5;
+  btnR5.classList.toggle('active', net.rounds === 5);
+  btnR9.classList.toggle('active', net.rounds === 9);
+  btnLobR5.classList.toggle('active', net.rounds === 5);
+  btnLobR9.classList.toggle('active', net.rounds === 9);
+  lblRoundBadge.textContent = `${net.rounds} ROUNDS`;
+  if (net.role === 'host' && netWait.style.display === 'block' && !net.lobbyStarted) broadcastLobby();
+}
+btnR5.onclick = () => setNetRounds(5); btnR9.onclick = () => setNetRounds(9);
+btnLobR5.onclick = () => setNetRounds(5); btnLobR9.onclick = () => setNetRounds(9);
 
 function assignSlot(sid, target) {
   if (net.role !== 'host' || net.lobbyStarted) return;
@@ -895,11 +935,13 @@ function renderLobby(p1Id, p1Char, p2Id, p2Char, specEntries) {
     });
   }
   if (net.role === 'host') {
+    hostRoundRow.style.display = 'flex';
     btnStartOnline.style.display = 'block';
     btnStartOnline.disabled = !(p1Id && p2Id);
     btnSwapSlot.style.display = 'none';
     setNetStatus((p1Id && p2Id) ? 'Ready! Click START FIGHT when everyone is set.' : `Room ${net.code} ready! Assign P1 & P2 or wait for friends.`);
   } else {
+    hostRoundRow.style.display = 'none';
     btnStartOnline.style.display = 'none';
     btnSwapSlot.style.display = 'block';
     if (net.myId === p1Id || net.myId === p2Id) {
@@ -922,7 +964,7 @@ function broadcastLobby() {
   const sArr = [...net.specs].map(id => [id, net.members.get(id) || ROSTER[0]]);
   net.specCount = sArr.length;
   renderLobby(net.p1Id, net.hostChar, net.p2Id, net.guestChar, sArr);
-  netSend({ t: 'LOBBY', p1Id: net.p1Id, p1: net.hostChar, p2Id: net.p2Id, p2: net.guestChar, specs: sArr }, true);
+  netSend({ t: 'LOBBY', p1Id: net.p1Id, p1: net.hostChar, p2Id: net.p2Id, p2: net.guestChar, specs: sArr, rounds: net.rounds }, true);
 }
 
 function syncNetCharUI() {
@@ -1049,7 +1091,7 @@ function netOnPacket(d, srcWs) {
     if (net.lobbyStarted) {
       net.specs.add(d.sid);
       net.specCount = net.specs.size;
-      netSend({ t: 'START', to: d.sid, p1: net.hostChar, p2: net.guestChar, p1Id: net.p1Id, p2Id: net.p2Id, specs: net.specCount }, true);
+      netSend({ t: 'START', to: d.sid, p1: net.hostChar, p2: net.guestChar, p1Id: net.p1Id, p2Id: net.p2Id, specs: net.specCount, rounds: net.rounds }, true);
       return;
     }
     if (!net.p1Id) { net.p1Id = d.sid; net.specs.delete(d.sid); }
@@ -1076,6 +1118,7 @@ function netOnPacket(d, srcWs) {
     netPick.style.display = 'none'; netWait.style.display = 'block';
     lblCode.textContent = net.code;
     net.p1Id = d.p1Id || ''; net.p2Id = d.p2Id || '';
+    if (d.rounds) { net.rounds = d.rounds; lblRoundBadge.textContent = `${net.rounds} ROUNDS`; }
     net.role = (net.myId === net.p1Id || net.myId === net.p2Id) ? 'guest' : 'spectator';
     net.hostChar = CHAR[d.p1] ? d.p1 : ROSTER[0];
     net.guestChar = CHAR[d.p2] ? d.p2 : (ROSTER[1] || ROSTER[0]);
@@ -1088,6 +1131,7 @@ function netOnPacket(d, srcWs) {
     net.peerId = d.sid;
     if (srcWs) net.primaryWs = srcWs;
     net.p1Id = d.p1Id || ''; net.p2Id = d.p2Id || '';
+    if (d.rounds) net.rounds = d.rounds;
     net.role = (net.myId === net.p1Id || net.myId === net.p2Id) ? 'guest' : 'spectator';
     net.hostChar = CHAR[d.p1] ? d.p1 : ROSTER[0];
     net.guestChar = CHAR[d.p2] ? d.p2 : (ROSTER[1] || ROSTER[0]);
@@ -1216,9 +1260,9 @@ function connectRoomBrokers(code, onFirstReady, onAllFailed) {
 }
 
 function hostRoom() {
-  const chosen = net.myChar;
+  const chosen = net.myChar, chosenRounds = net.rounds || 5;
   netClose(true);
-  net.myChar = chosen;
+  net.myChar = chosen; net.rounds = chosenRounds;
   net.role = 'host';
   net.p1Id = net.myId; net.p2Id = '';
   net.code = String(1000 + Math.floor(Math.random() * 9000));
@@ -1262,7 +1306,7 @@ btnStartOnline.onclick = () => {
   net.lobbyStarted = true;
   net.connected = true;
   net.lastRxT = performance.now();
-  netSend({ t: 'START', p1: net.hostChar, p2: net.guestChar, p1Id: net.p1Id, p2Id: net.p2Id, specs: net.specs.size }, true);
+  netSend({ t: 'START', p1: net.hostChar, p2: net.guestChar, p1Id: net.p1Id, p2Id: net.p2Id, specs: net.specs.size, rounds: net.rounds }, true);
   netModal.classList.remove('open');
   if ((net.myId === net.p1Id || net.myId === net.p2Id) && (showTouch || matchMedia('(pointer:coarse)').matches)) goFullscreen();
   startMatch('online');
@@ -1299,12 +1343,13 @@ function netSendState() {
   netSend({
     t: 'S', p: packFighter(panda), f: packFighter(farabe),
     pr: projectiles.map(p => [Math.round(p.x - W / 2), Math.round(p.z), Math.round(p.h), Math.round(p.vx), p.owner === panda ? 1 : 2, p.color, p.rad || 60]),
-    g: { phase: game.phase, stage: game.stage, round: game.round, timer: Math.ceil(game.timer), banner: game.banner, sub: game.sub, w: game.winner === panda ? 1 : game.winner === farabe ? 2 : 0, specs: net.specCount }
+    g: { phase: game.phase, stage: game.stage, round: game.round, timer: Math.ceil(game.timer), banner: game.banner, sub: game.sub, w: game.winner === panda ? 1 : game.winner === farabe ? 2 : 0, specs: net.specCount, rounds: net.rounds }
   });
 }
 function netApplyState(s) {
   const g = s.g;
   if (typeof g.specs === 'number') net.specCount = g.specs;
+  if (g.rounds) net.rounds = g.rounds;
   const snap = g.phase === 'intro' || g.round !== game.round;
   unpackFighter(panda, s.p, snap); unpackFighter(farabe, s.f, snap);
   projectiles.length = 0;
@@ -1660,16 +1705,17 @@ function update(dt) {
     if (game.mode !== 'local2p' && game.mode !== 'online') updateAI(farabe, panda, dt);
   }
   if (game.phase === 'roundEnd' && game.phaseT > 2.8) {
+    const needWins = game.mode === 'online' ? Math.ceil((net.rounds || 5) / 2) : 2;
     if (game.mode === 'survival') {
       if (panda.wins >= 1) { game.wave++; startStage(); }
       else { game.phase = 'matchEnd'; game.phaseT = 0; }
-    } else if (panda.wins >= 2) {
+    } else if (panda.wins >= needWins) {
       if (game.mode === 'arcade' && game.stage < STAGES.length) {
         game.phase = 'stageClear'; game.phaseT = 0;
         STATS.maxStage = Math.max(STATS.maxStage || 1, game.stage + 1); saveStats();
       }
       else { game.phase = 'matchEnd'; game.phaseT = 0; }
-    } else if (farabe.wins >= 2) {
+    } else if (farabe.wins >= needWins) {
       game.phase = 'matchEnd'; game.phaseT = 0;
     } else {
       game.round++; startRound();
@@ -1833,9 +1879,11 @@ function drawBar(g, f, x, w, flip) {
   } else {
     txt(g, '⚡ SPECIAL ' + pct + '%', flip ? ex + ew : ex, ey + 30, 12, '#cbb6ff', flip ? 'right' : 'left', '#000', 2);
   }
-  for (let i = 0; i < 2; i++) {
-    const cx = flip ? x + w - 300 - i * 30 : x + 300 + i * 30;
-    g.beginPath(); g.arc(cx, y + h + 26, 10, 0, Math.PI * 2); g.fillStyle = i < f.wins ? '#ffd23f' : 'rgba(255,255,255,.2)'; g.fill();
+  const need = game.mode === 'online' ? Math.ceil((net.rounds || 5) / 2) : 2;
+  const pipGap = need > 3 ? 22 : 30, pipR = need > 3 ? 8 : 10;
+  for (let i = 0; i < need; i++) {
+    const cx = flip ? x + w - 290 - i * pipGap : x + 290 + i * pipGap;
+    g.beginPath(); g.arc(cx, y + h + 26, pipR, 0, Math.PI * 2); g.fillStyle = i < f.wins ? '#ffd23f' : 'rgba(255,255,255,.2)'; g.fill();
     g.strokeStyle = '#000'; g.lineWidth = 2; g.stroke();
   }
 }
@@ -1855,7 +1903,7 @@ function drawHUD(g) {
   drawBar(g, panda, 40, 460, false); drawBar(g, farabe, W - 500, 460, true);
   g.fillStyle = 'rgba(0,0,0,.75)'; g.beginPath(); g.roundRect ? g.roundRect(W / 2 - 60, 18, 120, 80, 12) : g.rect(W / 2 - 60, 18, 120, 80); g.fill();
   txt(g, Math.ceil(game.timer), W / 2, 54, 52, game.timer < 10 ? '#ff4d4d' : '#fff');
-  const tag = game.mode === 'survival' ? 'WAVE ' + game.wave : game.mode === 'online' ? 'ONLINE 2P' : game.mode === 'local2p' ? 'LOCAL 2P' : 'STG ' + game.stage + '/5';
+  const tag = game.mode === 'survival' ? 'WAVE ' + game.wave : game.mode === 'online' ? `RND ${game.round}/${net.rounds || 5}` : game.mode === 'local2p' ? 'LOCAL 2P' : 'STG ' + game.stage + '/5';
   txt(g, tag, W / 2, 87, 15, '#ffd23f', 'center', '#000', 3);
   if (game.mode === 'arcade') txt(g, 'SCORE ' + game.score, W / 2, 152, 20, '#4dffb8', 'center', '#000', 4);
   if (game.mode === 'online') {
